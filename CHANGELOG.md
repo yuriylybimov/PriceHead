@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.4 (27 Dec 2026)
+- **WoW Forever: each character is now saved with its server type** (PvP, Normal, RP, RP-PvP, Hardcore), beside its side.
+  The app put two Horde characters on one auction house even when one of them was Hardcore. A character
+  you already have gets its type the next time you play it.
+- **A full scan of one auction house no longer wipes the scan of another.** The addon kept only the latest scan, so a scan
+  on Hardcore replaced your PvP one. Now the newest scan of each auction house stays, five at most, and each character sees its own.
+
 ## 0.31.3 (24 Dec 2026)
 - **The addon now remembers how much gold each character had on every day you played.** Until now it kept only the latest
   amount. A gold chart in the game will be built on it. Days before this version cannot be restored: the record starts

@@ -9,7 +9,7 @@
 -- never priced like the plain item.
 -- It never buys, sells, posts, cancels, opens or takes mail. It does read the auction house while it is open: one full
 -- scan when it opens (C_AuctionHouse.ReplicateItems, at most every 15 min, the game's limit; /ph scan off), kept as
--- PriceHeadDB.scan (the latest scan only), see "full scan of the auction house" below.
+-- PriceHeadDB.scan (the latest; PriceHeadDB.scans: the newest of the other houses), see "full scan of the auction house" below.
 -- Output: PriceHeadDB.log, one string per entry: "ts|kind|itemId|name|qty|a|b|c|character" (`ap`: "|house" after it)
 --   as: a = price (copper, all units), b = AH cut, c = deposit returned
 --   ab: a = price paid (all units)
@@ -43,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.31.3"
+local VERSION = "0.31.4"
 PriceHeadDB = PriceHeadDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -346,7 +346,18 @@ ns.On("ITEM_DATA_LOAD_RESULT", function(id, ok)
   end
 end)
 
+-- 0.31.4: the character's server type (WoW Forever), beside the side: the two and the region are its auction house. Only
+-- what the game says now; when it does not, what it said before stays. Asked again a little after the login and at the
+-- auction house: the login may be too early to know the rules.
+local function noteRules()
+  local me = DB and DB.chars and DB.chars[char]
+  local rules = me and WOW_PROJECT_ID == 18 and ns.Prices.rules()
+  if rules then me.rules = rules end
+end
+ns.On("AUCTION_HOUSE_SHOW", function() safe(noteRules) end)
+
 ns.On("PLAYER_LOGIN", function()
+  if C_Timer then C_Timer.After(5, function() safe(noteRules) end) end
   if C_Timer then C_Timer.After(5, RecheckSells) else RecheckSells() end
   char = charKey()
   local level = UnitLevel("player")
@@ -357,6 +368,7 @@ ns.On("PLAYER_LOGIN", function()
   -- 0.23.0: the character's side (the app finds its auction house from it); anything but the two factions is not kept
   local faction = UnitFactionGroup and UnitFactionGroup("player")
   me.faction = (faction == "Horde" or faction == "Alliance") and faction or nil
+  safe(noteRules)
   -- 0.23.0: the file's region; absent when the game does not say or the number is unknown (an old file gains it here)
   local regions = { [1] = "us", [2] = "kr", [3] = "eu", [4] = "tw", [5] = "cn" }
   DB.region = GetCurrentRegion and regions[GetCurrentRegion()] or nil

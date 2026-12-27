@@ -22,6 +22,9 @@ PriceHeadDB = {
   -- 0.23.0: chars[...].faction = "Horde" | "Alliance": the character's side, from UnitFactionGroup at login. Missing when
   -- the game gives none (Neutral, or no UnitFactionGroup); nothing else is stored. The app uses it in WoW Forever, where
   -- the game gives no realm name, to find the auction house the character sells on.
+  -- 0.31.4: chars[...].rules = "pvp" | "pve" | "rp" | "rp-pvp" | "hardcore": the character's server type in WoW Forever, from
+  -- C_GameRules at login. The side, this and the region are the auction house: two Horde characters of different types never
+  -- share one. Missing: Retail, a client that does not say, or a character not played since 0.31.4; never guess it.
   -- 0.23.0: region = "us" | "kr" | "eu" | "tw" | "cn": top level, from GetCurrentRegion at login. Missing when the game
   -- does not say or the number is unknown. It keeps same-named realms of two regions apart (Ragnaros in EU and US).
   -- An old file gains both at the next login.
@@ -37,6 +40,9 @@ PriceHeadDB = {
            items = { [itemId] = { lowest per unit, units, ts, real price } },     -- the latest full scan, plain items
            gear = { [itemId] = { ["<variant name>"] = { lowest per unit, units, lots } } },   -- weapons / armour in the bags
            gearIds = { [itemId] = true } },     -- the gear ids that scan looked for (no gear entry: none listed)
+  -- 0.31.4: scans = { [house] = <as scan> }: the newest full scan of each OTHER auction house, 4 at most; `scan` is always the
+  -- latest of all and its house is not in here. Missing when only one house was scanned.
+  scans = { ... },
   err = { { text, n, first = ts, last = ts, version }, ... },   -- 0.29.0: the addon's own errors, the newest last, 20 at most
   dbg = { "ts|note", ... }, dbgMail = {...},   -- notes that explain a missing entry, 80 each; the mailbox has its own (0.29.0)
   never = { [itemId | "v<itemId>:<suffix>:<itemLevel>"] = true },   -- written by the parked FMI sell tab (git tag parked/sell-tab-2026-11-22), not by this version; kept if present

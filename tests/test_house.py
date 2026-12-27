@@ -84,6 +84,58 @@ class House(Prices):
             self.lua.execute(ALLIANCE)
             self.assertEqual(self.seen(2770), not own_side_only)
 
+    SCANNED = ('_t = %d; C_AuctionHouse = C_AuctionHouse or {}; C_AuctionHouse.ReplicateItems = function() end; '
+               'C_AuctionHouse.GetNumReplicateItems = function() return 1 end; '
+               'C_AuctionHouse.GetReplicateItemInfo = function() return "x", 1, 5, 1, true, 1, "", 0, 0, _buyout, 0, false, "", "", "", "", 2770, true end' % NOW)
+
+    def scan(self, buyout):
+        self.lua.execute('_t = _t + 1000; _buyout = %d' % buyout)
+        self.g.fire('AUCTION_HOUSE_SHOW')
+        self.g.fire('REPLICATE_ITEM_LIST_UPDATE')
+        self.lua.execute('run_timers()')
+        self.g.fire('AUCTION_HOUSE_CLOSED')
+
+    def play(self, name, rules):
+        self.lua.execute('_rules = %s; UnitFullName = function() return "%s", "Gorehowl" end; fire("PLAYER_LOGIN")' % (rules, name))
+
+    def seen_at(self, copper):
+        return self.lua.eval('PriceHead.scan(2770)[1]') == copper and self.seen(2770)
+
+    def test_two_characters_of_one_side_pvp_and_hardcore(self):
+        """Each has its server type in the file, and a scan on Hardcore keeps the PvP one."""
+        self.boot(after=self.SCANNED)
+        self.play('Orakh', '{ PvPRuleset = true }')
+        self.scan(500)
+        self.play('Grim', '{ HardcoreRuleset = true, PvPRuleset = true }')
+        self.assertFalse(self.seen(2770))                           # the PvP prices are not his
+        self.scan(4000)
+        self.assertTrue(self.seen_at(800))
+        got = dict(self.lua.eval('(function() local o = {} for k, c in pairs(PriceHeadDB.chars) do o[k] = c.rules end return o end)()'))
+        self.assertEqual({k.split()[0]: v for k, v in got.items()}, {'Orakh': 'pvp', 'Grim': 'hardcore'})
+        self.assertEqual((self.lua.eval('PriceHeadDB.scan.house'), list(self.lua.eval('PriceHeadDB.scans'))),
+                         ('Horde-hardcore', ['Horde-pvp']))
+        self.play('Orakh', '{ PvPRuleset = true }')
+        self.assertTrue(self.seen_at(100))                          # after the login and with nothing scanned again
+        self.scan(600)
+        self.assertEqual((self.lua.eval('PriceHeadDB.scan.house'), list(self.lua.eval('PriceHeadDB.scans'))),
+                         ('Horde-pvp', ['Horde-hardcore']))
+        self.play('Orakh', '{ PvPRuleset = true }')
+        self.scan(700)                                              # the same house again: only its newest
+        self.assertEqual(list(self.lua.eval('PriceHeadDB.scans')), ['Horde-hardcore'])
+
+    def test_the_server_type_is_never_guessed(self):
+        rules = 'PriceHeadDB.chars[ns.char()].rules'
+        self.boot(before='C_GameRules = nil')
+        self.assertIsNone(self.lua.eval(rules))
+        self.boot(before='WOW_PROJECT_ID = 1; GetRealmID = function() return 625 end; ')
+        self.assertIsNone(self.lua.eval(rules))
+        self.boot(before='_rules = {}')
+        self.lua.execute('_rules = { HardcoreRuleset = true }')     # the game told it only after the login
+        self.g.fire('AUCTION_HOUSE_SHOW')
+        self.assertEqual(self.lua.eval(rules), 'hardcore')
+        self.lua.execute('C_GameRules = nil; fire("PLAYER_LOGIN")')  # not said this time: what is known stays
+        self.assertEqual(self.lua.eval(rules), 'hardcore')
+
 
 for name in [n for n in dir(Prices) if n.startswith('test_') and n not in House.__dict__]:
     setattr(House, name, None)

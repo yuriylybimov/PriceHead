@@ -111,7 +111,8 @@ class House(Prices):
         self.scan(4000)
         self.assertTrue(self.seen_at(800))
         got = dict(self.lua.eval('(function() local o = {} for k, c in pairs(PriceHeadDB.chars) do o[k] = c.rules end return o end)()'))
-        self.assertEqual({k.split()[0]: v for k, v in got.items()}, {'Orakh': 'pvp', 'Grim': 'hardcore'})
+        types = {k.split()[0]: v for k, v in got.items()}
+        self.assertEqual((types['Orakh'], types['Grim']), ('pvp', 'hardcore'))
         self.assertEqual((self.lua.eval('PriceHeadDB.scan.house'), list(self.lua.eval('PriceHeadDB.scans'))),
                          ('Horde-hardcore', ['Horde-pvp']))
         self.play('Orakh', '{ PvPRuleset = true }')

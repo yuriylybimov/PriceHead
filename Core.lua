@@ -347,12 +347,12 @@ ns.On("ITEM_DATA_LOAD_RESULT", function(id, ok)
 end)
 
 -- 0.31.4: the character's server type (WoW Forever), beside the side: the two and the region are its auction house. Only
--- what the game says now; when it does not, what it said before stays. Asked again a little after the login and at the
--- auction house: the login may be too early to know the rules.
-local function noteRules()
+-- what the game says now; when it does not, what it said before stays. "pve" is also what rules not loaded yet look like
+-- (none is active), so the login itself does not write it: 5 seconds later and at the auction house it counts.
+local function noteRules(early)
   local me = DB and DB.chars and DB.chars[char]
   local rules = me and WOW_PROJECT_ID == 18 and ns.Prices.rules()
-  if rules then me.rules = rules end
+  if rules and not (early and rules == "pve") then me.rules = rules end
 end
 ns.On("AUCTION_HOUSE_SHOW", function() safe(noteRules) end)
 
@@ -368,7 +368,7 @@ ns.On("PLAYER_LOGIN", function()
   -- 0.23.0: the character's side (the app finds its auction house from it); anything but the two factions is not kept
   local faction = UnitFactionGroup and UnitFactionGroup("player")
   me.faction = (faction == "Horde" or faction == "Alliance") and faction or nil
-  safe(noteRules)
+  safe(noteRules, true)
   -- 0.23.0: the file's region; absent when the game does not say or the number is unknown (an old file gains it here)
   local regions = { [1] = "us", [2] = "kr", [3] = "eu", [4] = "tw", [5] = "cn" }
   DB.region = GetCurrentRegion and regions[GetCurrentRegion()] or nil

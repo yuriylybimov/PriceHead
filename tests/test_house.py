@@ -134,6 +134,11 @@ class House(Prices):
         self.lua.execute('_rules = { HardcoreRuleset = true }')     # the game told it only after the login
         self.g.fire('AUCTION_HOUSE_SHOW')
         self.assertEqual(self.lua.eval(rules), 'hardcore')
+        self.lua.execute('_rules = {}; _timers = {}; fire("PLAYER_LOGIN")')  # not loaded yet looks like Normal: not written
+        self.assertEqual(self.lua.eval(rules), 'hardcore')
+        self.lua.execute('run_timers()')                            # still so after the login: it is Normal
+        self.assertEqual(self.lua.eval(rules), 'pve')
+        self.lua.execute('_rules = { HardcoreRuleset = true }; fire("PLAYER_LOGIN")')
         self.lua.execute('C_GameRules = nil; fire("PLAYER_LOGIN")')  # not said this time: what is known stays
         self.assertEqual(self.lua.eval(rules), 'hardcore')
 

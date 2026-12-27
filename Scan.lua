@@ -38,13 +38,24 @@ local function same(house, side)
   return false
 end
 local function isHere(house) return house ~= nil and ((WOW_PROJECT_ID ~= 18 and house == GOODS) or same(house, here())) end
-local function fromHouse(side)
-  local sc = DB and type(DB.scan) == "table" and DB.scan
-  if not sc then return false end
+-- 0.31.4: is the scan `sc` of the house at `side`
+local function scanOf(sc, side)
+  if type(sc) ~= "table" or type(sc.items) ~= "table" then return false end
   if sc.house then return same(sc.house, side) end
   if WOW_PROJECT_ID ~= 18 then return same(realmOf(sc.char), side) end       -- a scan of before 0.29.0
   return sc.faction ~= nil and sideOf(sc.faction) == sideOf(side)
 end
+-- 0.31.4: the full scan of the house at `side`: the latest one, else the newest kept of the other houses; nil when none
+local function savedScan(side)
+  if not DB then return nil end
+  if scanOf(DB.scan, side) then return DB.scan end
+  local best
+  for _, sc in pairs(type(DB.scans) == "table" and DB.scans or {}) do
+    if scanOf(sc, side) and (not best or (tonumber(sc.at) or 0) > (tonumber(best.at) or 0)) then best = sc end
+  end
+  return best
+end
+local function fromHouse(side) return savedScan(side) ~= nil end
 
 -- ---------------------------------------------------------------- live auction prices you see (0.6.0)
 -- While the auction house is open the game hands addons what it shows the player: the browse / search list (lowest
@@ -153,7 +164,8 @@ end
 -- the game's own limit) unless AuctionDB (AHDB) is loaded: it asks for the same scan itself and both read the one answer.
 -- REPLICATE_ITEM_LIST_UPDATE says the list is there. It is read in chunks so the game does not stall: per plain item the
 -- lowest buyout per unit, the units listed and the real price (the price at 15% of the listed units, cheapest first, so a
--- few bait lots cannot fake it). Kept in PriceHeadDB.scan (the latest scan only), so it also survives a /reload; the
+-- few bait lots cannot fake it). Kept in PriceHeadDB.scan, so it also survives a /reload; a scan of another house moves the
+-- one before it to PriceHeadDB.scans[house] (0.31.4: a Hardcore scan wiped the PvP one), KEEP_SCANS houses at most; the
 -- app's data wins whenever it is newer. Nothing is ever bought or posted.
 local SCAN, scanAt, scanGen = {}, nil, 0
 -- 8c: gear in the bags, per variant: GEAR[itemId][name] = {lowest per unit, units, lots, real price}; GEAR_IDS[itemId] = true for
@@ -198,6 +210,23 @@ local function bagGear()
   return out
 end
 local SCAN_MS = 20                                                    -- work per frame, in milliseconds (0.11.5: 8; 0.11.8: 20, the read of 215,000 Forever lots was cut at 45%)
+-- a new scan is the latest; the one it replaces stays when it is of another house
+local KEEP_SCANS = 4
+local function keepScan(scan)
+  local old = DB.scan
+  local kept = type(DB.scans) == "table" and DB.scans or {}
+  if type(old) == "table" and type(old.items) == "table" then
+    local house = old.house or (WOW_PROJECT_ID ~= 18 and realmOf(old.char)) or (old.faction and sideOf(old.faction))
+    if house then kept[house] = old end
+  end
+  kept[scan.house] = nil
+  local order = {}
+  for house, sc in pairs(kept) do order[#order + 1] = { house, tonumber(sc.at) or 0 } end
+  table.sort(order, function(a, b) return a[2] > b[2] end)
+  for k = KEEP_SCANS + 1, #order do kept[order[k][1]] = nil end
+  DB.scans = next(kept) and kept or nil
+  DB.scan = scan
+end
 local function ReadReplicate()
   local AH = C_AuctionHouse
   if not (AH and AH.GetNumReplicateItems and AH.GetReplicateItemInfo) then scanState = nil return end
@@ -283,7 +312,7 @@ local function ReadReplicate()
     local scan = { at = t, items = SCAN, faction = scanHouse, gear = GEAR, gearIds = GEAR_IDS }
     ns.Named(function()
       scan.char, scan.house = ns.char(), houseKey(scan.faction)
-      if DB then DB.scan = scan end
+      if DB then keepScan(scan) end
     end)
     if ns.InventoryPage then ns.InventoryPage.changed() end
     ns.safe(ns.CraftLine.update)                                      -- an open profession window: the new prices
@@ -342,11 +371,13 @@ function AskScan()
     print("|cff66ccffPriceHead|r: scanning. Keep the auction house open, it can take a minute.")
   end
 end
+-- the scan in use is the one of the house here; with none the latest, which fromHouse() then refuses to speak for this one
 local function LoadScan()
-  if DB and type(DB.scan) == "table" and type(DB.scan.items) == "table" then
-    SCAN, scanAt = DB.scan.items, DB.scan.at
-    GEAR = type(DB.scan.gear) == "table" and DB.scan.gear or {}
-    GEAR_IDS = type(DB.scan.gearIds) == "table" and DB.scan.gearIds or {}
+  local sc = savedScan(here()) or (DB and type(DB.scan) == "table" and type(DB.scan.items) == "table" and DB.scan)
+  if sc and sc.items ~= SCAN then
+    SCAN, scanAt = sc.items, sc.at
+    GEAR = type(sc.gear) == "table" and sc.gear or {}
+    GEAR_IDS = type(sc.gearIds) == "table" and sc.gearIds or {}
   end
 end
 PriceHead.houseKey = houseKey
@@ -361,8 +392,8 @@ end
 ns.Scan = {
   nextIn = nextIn,
   last = function()                                                  -- when the auction house of this character was last read whole
-    local s = DB and type(DB.scan) == "table" and DB.scan
-    return s and isHere(s.house) and tonumber(s.at) or nil
+    local s = savedScan(here())
+    return s and s.house and tonumber(s.at) or nil
   end,
   reading = function() return scanState == "reading" end,
   houseClosed = function() if scanState == "waiting" then scanState = nil end end,
@@ -371,7 +402,7 @@ ns.Scan = {
   gear = function(itemId) return GEAR[itemId] end,                   -- {[variant name] = {lowest, units, lots, real}} | nil
   gearLooked = function(itemId) return GEAR_IDS[itemId] == true end, -- the last scan looked for this gear id
   isGear = gearItem,
-  at = function() return scanAt end,
+  at = function() LoadScan() return scanAt end,                       -- asked first: a goblin house, or rules told late, change the house here
   ahdbLoaded = ahdbLoaded,
   sideOf = sideOf,
   fromHouse = fromHouse,                                              -- (house) -> the saved scan was read there
@@ -385,6 +416,7 @@ ns.On("ADDON_LOADED", function()
   for _ in pairs(DB.live) do liveN = liveN + 1 end
   watchReady()
 end)
+ns.On("PLAYER_LOGIN", function() safe(LoadScan) end)                  -- the side and the server type are known now
 ns.On("AUCTION_HOUSE_SHOW", function()
   openHouse = sideOf(UnitFactionGroup and UnitFactionGroup("npc"))
   safe(AskScan)

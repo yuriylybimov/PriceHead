@@ -52,14 +52,23 @@ See how well an item sells, what a craft leaves you and what your bags are worth
 
 ## Installation
 
-Install PriceHead from [CurseForge](https://www.curseforge.com/wow/addons/pricehead-auction-house-prices-what-sells-craft), with the CurseForge app or by hand:
+### With the CurseForge app
 
-1. Download the file for your game: Retail or WoW Forever.
+Search for PriceHead and install it. The app adds both folders. Update the addon there to get new prices.
+
+### By hand
+
+1. Download the file for your game, Retail or WoW Forever, from [CurseForge](https://www.curseforge.com/wow/addons/pricehead-auction-house-prices-what-sells-craft).
 2. Unpack both folders, `PriceHead` and `PriceHead_Data`, into `World of Warcraft/_retail_/Interface/AddOns/` or `World of Warcraft/_forever_/Interface/AddOns/`.
 3. Restart the game.
-4. Type `/ph` to open the window, and open your bank once so PriceHead can count what is in it.
 
-`PriceHead_Data` holds the prices and recipes, and comes only with the CurseForge download. The code on GitHub does not include it: without it you get only the prices your own scans find.
+### First launch
+
+Type `/ph` to open the window. Open your bank once so PriceHead can count what is in it. Your history starts on the day you install the addon.
+
+### What the two folders do
+
+`PriceHead` is the addon. `PriceHead_Data` holds the prices and recipes, and comes only with the CurseForge download. Without it you get only the prices your own scans find.
 
 ## Market data and supported realms
 

@@ -10,7 +10,7 @@ The short text for the CurseForge file is docs/releases/<version>.md. -->
 
 ### Added
 
-- `/ph` opens the new PriceHead window.
+- `/ph` opens the new PriceHead window. Drag it by the header, or resize it from the bottom right corner.
 - Gold Ledger shows what your character earned and spent in 7 days, 30 days or since the record began, with the best seller.
 - Charts show your income, expenses and gold day by day. The gold chart appears after a week of records.
 - Inventory shows what your bags and bank are worth, and whether the auction house or a vendor pays more for each item.

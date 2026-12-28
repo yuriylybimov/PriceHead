@@ -66,6 +66,7 @@ local function bagSlots(fn) eachSlot(bagGroups().bags, fn) end
 -- The bank of the modern client (WoW Forever, Retail): tabs the player bought, asked from the game as BagBrother does
 -- (C_Bank.FetchPurchasedBankTabData(Enum.BankType.Character / .Account), each tab is a container with its own bag id).
 -- Older clients: the fixed bank containers from bagGroups().
+-- account.none: the game answered that the player has bought no tab of the shared bank.
 local function bankBagIds()
   local out = { char = {}, account = {} }
   local CB, BT = C_Bank, Enum and Enum.BankType
@@ -77,6 +78,7 @@ local function bankBagIds()
           for _, tab in pairs(tabs) do
             if type(tab) == "table" and tab.ID then out[key][#out[key] + 1] = tab.ID end
           end
+          out[key].none = #out[key] == 0
         end
       end
     end
@@ -84,12 +86,59 @@ local function bankBagIds()
   if #out.char == 0 then
     local g = bagGroups()
     out.char = g.bank
-    if #out.account == 0 then out.account = g.account end
+    if #out.account == 0 and not out.account.none then out.account = g.account end
+  elseif Enum.BagIndex and Enum.BagIndex.Reagentbank then
+    out.char[#out.char + 1] = Enum.BagIndex.Reagentbank     -- no slots where the game has none
   end
   return out
 end
 
+-- Can this bank not be read now, though a bank window is open? A shared bank opened from afar shows no bank of the character;
+-- one in use by another character of the account is locked.
+local function shut(key)
+  local CB, BT = C_Bank, Enum and Enum.BankType
+  if not (CB and BT) then return false end
+  local kind = BT[key == "account" and "Account" or "Character"]
+  if kind == nil then return false end
+  if key == "account" and CB.FetchBankLockedReason then
+    local ok, why = pcall(CB.FetchBankLockedReason, kind)
+    if ok and why ~= nil then return true end
+  end
+  if not CB.CanViewBank then return false end
+  local ok, sees = pcall(CB.CanViewBank, kind)
+  return ok and sees == false
+end
+
+-- Made by magic and gone after a while: the item's data says nothing of it, only its tooltip does
+local function conjured(bag, slot)
+  if not (ITEM_CONJURED and C_TooltipInfo and C_TooltipInfo.GetBagItem) then return false end
+  local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
+  for _, line in ipairs(ok and data and data.lines or {}) do if line.leftText == ITEM_CONJURED then return true end end
+  return false
+end
+
+-- 0.32.0: the bank as the page Inventory needs it once it is closed: { at = ts, items = { "itemId|units|flags|link" ... } }.
+-- Flags: b bound, v no vendor buys it, c conjured. Equal stacks are one entry. The link has the suffix, the level and the rank.
+local function piecesOf(ids)
+  local order, units = {}, {}
+  eachSlot(ids, function(bag, slot, info)
+    local flags = (info.isBound and "b" or "") .. (info.hasNoValue and "v" or "")
+    if info.hasNoValue and not info.isBound and conjured(bag, slot) then flags = flags .. "c" end
+    local key = flags .. "|" .. (info.hyperlink or "")
+    local id = info.itemID .. "|"
+    if not units[id .. key] then units[id .. key], order[#order + 1] = 0, { id, key } end
+    units[id .. key] = units[id .. key] + (info.stackCount or 1)
+  end)
+  local items = {}
+  for i, e in ipairs(order) do items[i] = e[1] .. units[e[1] .. e[2]] .. "|" .. e[2] end
+  return { at = now(), items = items }
+end
+
 local bankOpen, bagTimer = false, false
+-- The things of a bank come a moment after its window (BANKFRAME_OPENED), tab by tab. SETTLE seconds later what is there is the bank.
+local SETTLE = 2
+local settled, visit, carried = false, 0, {}             -- carried: what the bags held when the bank was opened
+local live = {}                                          -- which bank ("char", "account") the last reading of this visit is of
 
 -- Professions: skill line ids from GetProfessions (the same ids on every client language). Where that call does not exist,
 -- the English skill names from the skill list are kept as a fallback. An empty answer never replaces a known list (logout).
@@ -122,19 +171,93 @@ end
 
 -- Read only while the bank window is open: the client answers for the bank then and not after it closes.
 -- A reading with no slots at all is "no answer" and never replaces what is known; an empty bank with slots is real.
-local function ScanBank()
+-- doubtful: the first moments of an open bank, and a logout: what is missing may be not sent yet, or gone already. Such a reading
+-- counts only when the bags took what the bank lost (never at a logout: that was read when it was taken), and it is no first
+-- reading of a bank nobody has seen: it may be a part of it.
+local function believed(found, known, leaving)
+  if not known then return false end
+  local bags
+  for key, units in pairs(known) do
+    local lost = units - (found[key] or 0)
+    if lost > 0 then
+      if leaving then return false end
+      bags = bags or countBags(bagGroups().bags)
+      if (bags[key] or 0) - (carried[key] or 0) < lost then return false end
+    end
+  end
+  return true
+end
+
+-- 0.32.0: the gold in the Warband bank (Retail), one sum for the account, by the day like a character's (Gold.lua, note). A zero may
+-- be no answer: it counts only when that bank is on the screen and has settled, or when the game says so just after the player asked for
+-- all of it (the window closed at once). told: the game has just said the sum is another one.
+local hadGold, emptied                                   -- the last sum seen there; when all of it was asked for (GetTime)
+local function sharedGold(told)
+  local CB, kind = C_Bank, Enum and Enum.BankType and Enum.BankType.Account
+  if WOW_PROJECT_ID == 18 or not (CB and CB.FetchDepositedMoney and kind ~= nil and ns.Gold and ns.Gold.shared) then return end
+  local seen = bankOpen and not shut("account")
+  if not (seen or told) then return end
+  local ok, copper = pcall(CB.FetchDepositedMoney, kind)
+  if not ok or type(copper) ~= "number" then return end
+  local taken = told and emptied and GetTime() - emptied <= 15
+  if copper > 0 or copper == 0 and (seen and settled or taken) then ns.Gold.shared(copper) end
+  if taken or copper > 0 and copper ~= hadGold then emptied = nil end
+  if copper > 0 then hadGold = copper elseif taken then hadGold = nil end
+end
+if C_Bank and type(C_Bank.WithdrawMoney) == "function" then
+  hooksecurefunc(C_Bank, "WithdrawMoney", function(bank, copper)
+    local kind = Enum and Enum.BankType and Enum.BankType.Account
+    if kind == nil or bank ~= kind or type(copper) ~= "number" then return end
+    emptied = hadGold and copper >= hadGold and GetTime() or nil
+  end)
+end
+
+local function ScanBank(leaving)
+  local doubtful = leaving or not settled
   local me = DB.chars[ns.char()]
   if not me or not bankOpen then return end
   local ids = bankBagIds()
-  local bank, slots, bbound = countBags(ids.char)
-  if slots > 0 then me.bank, me.boundBank, me.bankAt = bank, bbound, now() end
-  local account, aslots, abound = countBags(ids.account)
-  if aslots > 0 then DB.account, DB.accountBound, DB.accountAt = account, abound, now() end
-  NoteSells(bank)
-  NoteSells(account)
+  local function read(key, known)
+    live[key] = nil
+    if shut(key) then return nil end
+    local found, slots, bound = countBags(ids[key])
+    if slots == 0 or doubtful and not believed(found, known, leaving) then return nil end
+    live[key] = true
+    NoteSells(found)
+    return found, bound
+  end
+  local bank, bbound = read("char", me.bank)
+  if bank then me.bank, me.boundBank, me.bankAt, me.bankItems = bank, bbound, now(), piecesOf(ids.char) end
+  local account, abound = read("account", DB.account)
+  if account then DB.account, DB.accountBound, DB.accountAt, DB.accountItems = account, abound, now(), piecesOf(ids.account)
+  elseif ids.account.none and WOW_PROJECT_ID ~= 18 and not doubtful and not DB.accountItems and not shut("account") then
+    DB.accountItems = { at = now(), items = {}, none = true }
+  end
+  if not leaving then safe(sharedGold) end
+  if ns.InventoryPage then ns.InventoryPage.changed() end
 end
 
-local function ScanHoldings()
+-- What lies in a bank ("bank" the character's, "account" the shared one): fn(bag, slot, info) for each filled slot while it is
+-- open; else for each entry of the last reading, with no bag and no slot, info.conjured beside the game's own fields.
+-- Returns { live = true } or { at =, none = } of that reading; nil: it was never seen.
+local function bankSlots(place, fn)
+  local key = place == "bank" and "char" or "account"
+  if bankOpen and live[key] and not shut(key) and eachSlot(bankBagIds()[key], fn) > 0 then return { live = true } end
+  local me = DB.chars[ns.char()]
+  local saved
+  if key == "char" then saved = me and me.bankItems else saved = DB.accountItems end
+  if type(saved) ~= "table" or type(saved.items) ~= "table" then return nil end
+  for _, line in ipairs(saved.items) do
+    local id, units, flags, link = tostring(line):match("^(%d+)|(%d+)|(%l*)|(.*)$")
+    if id then
+      fn(nil, nil, { itemID = tonumber(id), stackCount = tonumber(units), hyperlink = link ~= "" and link or nil,
+                     isBound = flags:find("b", 1, true) ~= nil, hasNoValue = flags:find("v", 1, true) ~= nil, conjured = flags:find("c", 1, true) ~= nil })
+    end
+  end
+  return saved
+end
+
+local function ScanHoldings(leaving)
   local me = DB.chars[ns.char()]
   if not me then return end
   pcall(ScanProfessions)
@@ -152,7 +275,7 @@ local function ScanHoldings()
   NoteSells(bags)
   me.money, me.level = money, UnitLevel("player")
   if Gold then safe(Gold.note, money) end
-  if bankOpen then ScanBank() end
+  if bankOpen then ScanBank(leaving) end
 end
 
 local function ScanMailItems()
@@ -177,7 +300,9 @@ end
 local function ScheduleHoldings()
   if bagTimer then return end
   bagTimer = true
-  local function run() bagTimer = false; if DB then ScanHoldings() end end
+  local function run()
+    ns.Named(function() bagTimer = false; if DB then ScanHoldings() end end, true)
+  end
   if C_Timer and C_Timer.After then C_Timer.After(1, run) else run() end
 end
 
@@ -196,22 +321,38 @@ local function bagCounts()
   return counts
 end
 
-ns.Holdings = { bagCounts = bagCounts, bagSlots = bagSlots, schedule = ScheduleHoldings, mailItems = ScanMailItems }
+-- Can this character disenchant: it has Enchanting (its skill line; its English name on a client without the lines)
+local function enchants()
+  local me = DB and DB.chars[ns.char()]
+  return me and ((me.prof or {})[333] or (me.profNames or {}).Enchanting) and true or false
+end
+
+ns.Holdings = { enchants = enchants, bagCounts = bagCounts, bagSlots = bagSlots, bankSlots = bankSlots, conjured = conjured, schedule = ScheduleHoldings, mailItems = ScanMailItems }
 
 ns.On("PLAYER_ENTERING_WORLD", function() safe(ScheduleHoldings) end)
 ns.On("PLAYER_LOGOUT", function()
   bagTimer = false
-  safe(ScanHoldings)
+  safe(ScanHoldings, true)
   DB.savedAt = now()                                 -- the game writes the file right after this event
 end)
 ns.On("BANKFRAME_OPENED", function()
-  bankOpen = true
+  bankOpen, settled, visit, live = true, false, visit + 1, {}
+  local this = visit
+  carried = countBags(bagGroups().bags)
   safe(ScanBank)
+  local function settle()
+    if this ~= visit or not bankOpen or not DB then return end
+    settled = true
+    safe(ScanBank)
+  end
+  if C_Timer and C_Timer.After then C_Timer.After(SETTLE, settle) else settle() end
   safe(ScheduleHoldings)
 end)
 local function bankChanged() if bankOpen then safe(ScheduleHoldings) end end
 ns.On("PLAYERBANKSLOTS_CHANGED", bankChanged)
 ns.On("BANK_TABS_CHANGED", bankChanged)             -- not on every client
+ns.On("ACCOUNT_MONEY", function() safe(sharedGold, true) end)
+ns.On("BAG_UPDATE_DELAYED", function() if bankOpen then safe(ScanBank) end end)      -- at once: the player may close it within the second
 ns.On("BANKFRAME_CLOSED", function()
   bankOpen = false                                   -- the last reading taken while it was open stands
 end)

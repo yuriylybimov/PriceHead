@@ -60,7 +60,7 @@ class Prices(unittest.TestCase):
         return [tuple(test_tooltip.plain(v) for v in line.values()) for line in got.values()]
 
     def ph(self):
-        self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("")')
+        self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("status")')
         return self.lua.eval('_said[2]')
 
     def test_the_players_own_house_and_never_another(self):
@@ -107,7 +107,7 @@ class Prices(unittest.TestCase):
         self.assertIn(('PH Craft cost', '2s'), self.lines(3928))
         self.assertEqual(self.lines(2770)[0][1], '1s')
         self.assertIn('open the auction house', self.ph())
-        self.lua.execute('PriceHeadDB.opt.scan = "off"')                         # no promise of a scan that will not come
+        self.lua.execute('PriceHeadDB.opt.scan = false')                         # no promise of a scan that will not come
         self.assertNotIn('open the auction house', self.ph())
 
     RETAIL = 'WOW_PROJECT_ID = 1; GetRealmID = function() return %s end'
@@ -235,7 +235,7 @@ class Prices(unittest.TestCase):
     def test_an_older_apps_price_stays_over_the_bag_scan(self):
         self.boot(before=self.RETAIL % 625 + '; PriceHeadAppData = { items = { [14121] = { 900, 900, 4, 2, nil, nil, 5 } }, vn = {}, at = %d }' % NOW,
                   after='PriceHeadDB.scan = { at = %d, items = {}, gear = { [14121] = { ["Reif"] = { 700, 2, 1 } } }, '
-                  'gearIds = { [14121] = true }, faction = "Horde", char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 7200))
+                  'gearIds = { [14121] = true }, faction = "Horde", char = "Torak-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 7200))
         self.assertEqual(self.lines(14121, '|Hitem:14121::::::::80:|h[Reif]|h')[0], ('PH Price (1 min ago)', '9s'))
 
     def test_retail_gear_that_is_not_on_sale_is_not_seen(self):
@@ -254,11 +254,11 @@ class Prices(unittest.TestCase):
     def test_a_name_in_the_scan_is_no_price_of_a_level(self):
         """Every level of a Retail piece has one name: the scan's lowest lot of the name may be of any of them."""
         self.boot(before=self.RETAIL % 625, after='PriceHeadDB.scan = { at = %d, items = {}, gear = { [14121] = { ["Reif"] = { 700, 2, 1 } } }, '
-                  'gearIds = { [14121] = true }, faction = "Horde", char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead"); _names[%r] = "Reif"' % (NOW - 7200, GERMAN))
+                  'gearIds = { [14121] = true }, faction = "Horde", char = "Torak-Realm" }; fire("ADDON_LOADED", "PriceHead"); _names[%r] = "Reif"' % (NOW - 7200, GERMAN))
         self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any version (2 h ago)', '7s · 2 listed'))
 
     SCAN = ('PriceHeadDB.scan = { at = %d, items = {}, gear = { [14121] = { ["Reif"] = { 700, 2, 1 } } }, '
-            'gearIds = { [14121] = true }, faction = "Horde", char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 3600))
+            'gearIds = { [14121] = true }, faction = "Horde", char = "Torak-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 3600))
     PLAIN = '|Hitem:14121::::::::80:|h[Reif]|h'
 
     def test_a_newer_bag_scan_gives_retail_gear_no_price_by_name(self):
@@ -319,7 +319,7 @@ class Prices(unittest.TestCase):
     def test_the_last_price_is_measured_from_the_newest_look(self):
         """A day before the look that did not find it (the scan's, when it is newer), not before now: the file is of once a day."""
         scan = ('PriceHeadDB.scan = { at = %d, items = {}, gear = {}, gearIds = { [14121] = true }, faction = "Horde", '
-                'char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 60))
+                'char = "Torak-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 60))
         self.assertEqual(self.gone(1430)[0][0], 'PH Last price (25 h ago)')
         self.assertEqual(self.gone(1430, after=scan), [('PH Any suffix (2 h ago)', '90c · 1 listed')])
         self.assertEqual(self.gone(240, after=scan)[0][0], 'PH Last price (6 h ago)')
@@ -338,9 +338,17 @@ class Prices(unittest.TestCase):
             self.retail(level, levels='\n]=],\ngone = [=[\n\n14121,3642:470:240\n')
             self.assertEqual(self.lines(14121, GERMAN)[0], want)
 
+    def test_a_house_whose_sales_are_not_counted_yet_says_so(self):
+        """Forever in the US, 28 Dec 2026: the last field of every line is empty. Never by one item: a sale anywhere is enough."""
+        for items, sales, units in (('\n2589,50,,12,1,,\n2770,125,120,300,3,-4,12.5\n', True, True), ('\n2589,50,,12,1,,0\n2770,125,120,0,3,-4,\n', False, True),
+                                    ('\n2770,125,120,300,3,-4,0.05\n', True, True), ('\n2770,125,120,,3,-4,\n2589,50,,0,1,7,\n', False, False)):
+            with self.subTest(items):
+                self.boot(SHARED % NOW, prices('forever', '"pvp"', 'Horde #113', items, 'Horde'))
+                self.assertEqual((self.lua.eval('ns.Tooltip.hasSells()'), self.lua.eval('ns.Tooltip.hasListed()')), (sales, units))
+
     def test_old_prices_are_not_shown(self):
         self.boot(SHARED % NOW, prices('forever', '"pvp"', 'Horde #113', '\n2770,125,120,300,,,\n', 'Horde', at=NOW - 3 * 86400))
-        self.assertEqual(self.lines(2770), [('PH Price (3 d ago)', '1s 25c')])
+        self.assertEqual(self.lines(2770), [('PH Price (3 d ago)', '1s 25c'), ('PH Sells', '300 listed')])
         self.assertIn('update PriceHead Data', self.ph())
         self.boot(SHARED % NOW, prices('forever', '"pvp"', 'Horde #113', '\n2770,125,120,300,,,\n', 'Horde', at=NOW - 15 * 86400))
         self.assertEqual(self.lines(2770), [])

@@ -114,7 +114,7 @@ end
 -- 0.27.0: cash on delivery. What each mail of the box asks for, read at every look: once it is taken the mail answers
 -- nothing any more. Logged only when the gold really goes (codPaid), so a mail returned or refused is no purchase.
 local COD_WAIT = 15           -- seconds the server has to take the gold
-local cods = {}               -- inbox index -> {key, price, id, name, qty, ids; clicks, expires, paid}
+local cods = {}               -- inbox index -> {from, key, price, id, name, qty, ids; clicks, expires, paid}
 local codTaken = {}           -- the ones clicked and not paid yet, oldest first
 local takes = {}              -- every click on a mail, newest last: {at, c = its entry of cods or nil}
 
@@ -155,7 +155,7 @@ local function ScanCod()
       local id, name, qty, ids = codGoods(i)
       if id then
         local key = table.concat({ tostring(sender), tostring(subject), price, id, qty }, ":")
-        cods[i] = { key = key, price = price, id = id, name = name, qty = qty, ids = ids }
+        cods[i] = { from = sender, key = key, price = price, id = id, name = name, qty = qty, ids = ids }
         if not fresh[key] then fresh[key] = {}; order[#order + 1] = key end
         table.insert(fresh[key], i)
       end
@@ -216,6 +216,8 @@ end
 local function codLog(c)
   dropTaken(c)
   c.paid = true
+  local own = ns.Gold and ns.Gold.own and ns.Gold.own(c.from)
+  if own then return ns.Gold.move(-c.price, own) end         -- between the player's own characters: no purchase (0.32.0)
   Log("cb", c.id, c.name, c.qty, c.price, 0, 0)
 end
 
@@ -589,9 +591,12 @@ local function logTrade(t, dm)
     for id, q in pairs(t.sold) do Log("vs", id, itemName(id), q, dm * weight[id] / total, 0, 0) end
     return true
   elseif t.nBought > 0 and t.nSold == 0 and dm < 0 then
-    local total = 0
-    for _, q in pairs(t.bought) do total = total + q end
-    for id, q in pairs(t.bought) do Log("vb", id, itemName(id), q, (-dm) * q / total, 0, 0) end
+    -- things bought back cost what the vendor paid for them; of other goods the price of each is not known
+    local units, back = 0, 0
+    for id, q in pairs(t.bought) do units, back = units + q, back + sellPriceOf(id) * q end
+    for id, q in pairs(t.bought) do
+      Log("vb", id, itemName(id), q, back == -dm and sellPriceOf(id) * q or (-dm) * q / units, 0, 0)
+    end
     return true
   end
   return false
@@ -734,9 +739,19 @@ end)
 
 -- The mailbox, the merchant and the bag change that follows are handled here in the order the single-file addon ran them
 -- (Save.lua runs its part after this one; where a step must come between, this file calls it).
-local function mailOpened(answered)
+local mailWaits, mailOpened = false, nil
+function mailOpened(answered)
   if not shut then ns.host = "mail" end                      -- a late answer after the window closed is no visit
   safe(ScanCod)
+  -- a mail is marked as seen with the character's name: the look waits for it. What is taken before it comes (a second after
+  -- the login) is not logged, only the gold is seen to grow.
+  if ns.char() == "?" then
+    if not mailWaits then
+      mailWaits = true
+      ns.Named(function() mailWaits = false; if ns.host == "mail" then mailOpened(false) end end, true)
+    end
+    return
+  end
   safe(ScanMail, answered)
   safe(ns.Holdings.mailItems)
 end

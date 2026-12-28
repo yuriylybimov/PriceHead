@@ -3,7 +3,7 @@ import unittest
 
 import run_tracker as R
 
-ME = 'PriceHeadDB.chars["Orakh Gorehowl"]'
+ME = 'PriceHeadDB.chars["Torak Gorehowl"]'
 CLOCK = 'os.time({ year = 2026, month = 12, day = %d, hour = %d, min = %d, sec = 0 })'      # the computer's own time zone
 
 
@@ -45,6 +45,19 @@ class Gold(unittest.TestCase):
         self.assertEqual(self.gold(), {20261224: (120000, self.at(24, 13))})
         self.assertEqual(self.first(), (100000, self.at(24, 12)))
 
+    def test_gold_from_the_mail_is_the_characters_gold_at_once(self):
+        """The site reads `money`; it waited for a change of the bags (25 Dec: 818g of sales were missing after a logout)."""
+        self.boot()
+        bags_at = self.lua.eval(ME + '.bagsAt')
+        self.clock(24, 13)
+        self.g.setmoney(120000)
+        self.lua.execute('_bags = {}; _money = 0; fire("PLAYER_LOGOUT")')
+        self.assertEqual(self.lua.eval(ME + '.money'), 120000)
+        self.assertEqual(self.lua.eval(ME + '.bagsAt'), bags_at)      # the bags were not read again
+        self.login()                                                  # and the next login adds no day or first gold of its own
+        self.assertEqual(self.first(), (100000, self.at(24, 12)))
+        self.assertEqual(sorted(self.gold()), [20261224])
+
     def test_midnight_starts_a_new_day_and_leaves_the_old_one(self):
         self.boot(hour=23, minute=0)
         self.clock(24, 23, 59)
@@ -72,7 +85,7 @@ class Gold(unittest.TestCase):
 
     def test_the_first_gold_comes_from_the_file_an_older_version_wrote(self):
         """Every character of the file, not only the one who logs in."""
-        old = ('{ chars = { ["Orakh Gorehowl"] = { money = 50000, bagsAt = %s }, ["Bank Alt"] = { money = 700, bagsAt = %s }, '
+        old = ('{ chars = { ["Torak Gorehowl"] = { money = 50000, bagsAt = %s }, ["Bank Alt"] = { money = 700, bagsAt = %s }, '
                '["Never Read"] = { level = 3 } } }' % (CLOCK % (20, 9, 0), CLOCK % (19, 9, 0)))
         self.boot(saved=old)
         self.assertEqual(self.first(), (50000, self.at(20, 9)))
@@ -130,6 +143,42 @@ class Gold(unittest.TestCase):
         self.clock(25, 1)
         self.lua.execute('_bags = {}; setmoney(0); fire("PLAYER_LOGOUT")')
         self.assertEqual(self.gold(), {20261224: (100000, self.at(24, 23))})
+
+    def test_the_gold_of_the_warband_bank_by_the_day(self):
+        """Owner, 28 Dec 2026. A zero the game gives before it knows, or for a bank it does not show, is never written."""
+        self.boot()
+        self.lua.execute("""WOW_PROJECT_ID = 1; Enum.BankType = { Character = 0, Account = 2 }; _shared, _see, _lock = 0, true, nil
+          C_Bank.FetchDepositedMoney = function(kind) return kind == 2 and _shared or 777 end
+          C_Bank.CanViewBank = function() return _see end; C_Bank.FetchBankLockedReason = function() return _lock end""")
+        def shared():
+            t = self.lua.eval('PriceHeadDB.accountGold')
+            return {k: (v[1], v[2]) for k, v in t.items()} if t else {}
+        self.g.fire('BANKFRAME_OPENED')
+        self.assertEqual(shared(), {})                                            # the sum has not come yet
+        self.lua.execute('_shared = 5000000; fire("ACCOUNT_MONEY")')
+        first = {20261224: (5000000, self.at(24, 12))}
+        self.assertEqual(shared(), first)
+        self.g.run_timers()
+        self.g.fire('BANKFRAME_CLOSED')
+        self.clock(25, 9)
+        self.lua.execute('_shared, _see = 0, false; fire("ACCOUNT_MONEY"); fire("BANKFRAME_OPENED"); run_timers(); fire("BANKFRAME_CLOSED"); _see, _lock = true, 1; fire("BANKFRAME_OPENED"); run_timers(); fire("BANKFRAME_CLOSED")')
+        self.assertEqual(shared(), first)                                         # not shown, or in use by another character
+        self.lua.execute('_lock = nil; fire("BANKFRAME_OPENED"); run_timers()')
+        both = {**first, 20261225: (0, self.at(25, 9))}
+        self.assertEqual(shared(), both)                                          # all of it taken: a real zero
+        for quick in ('_shared = 0; fire("ACCOUNT_MONEY"); fire("BANKFRAME_CLOSED")', '_shared = 0; fire("BAG_UPDATE_DELAYED"); fire("ACCOUNT_MONEY"); fire("BANKFRAME_CLOSED")',
+                      'fire("BANKFRAME_CLOSED"); _shared, _see = 0, false; fire("ACCOUNT_MONEY"); _see = true'):
+            for asked, left in (('DepositMoney(2, 900)', 900), ('WithdrawMoney(2, 400)', 900), ('WithdrawMoney(0, 900)', 900), ('WithdrawMoney(2, 900)', 0)):
+                self.lua.execute('_shared = 900; fire("BANKFRAME_CLOSED"); fire("BANKFRAME_OPENED")')
+                self.assertEqual(shared()[20261225][0], 900)
+                self.lua.execute('C_Bank.%s; %s' % (asked, quick))                # a zero before the bank had settled: only when all of it was taken
+                self.assertEqual(shared()[20261225][0], left)
+        self.assertEqual(shared(), both)
+        self.lua.execute('run_timers(); fire("BANKFRAME_OPENED"); run_timers(); _shared = 300; fire("PLAYER_LOGOUT")')
+        self.assertEqual(shared(), both)
+        self.assertEqual(self.gold()[20261224][0], 100000)                        # never the character's own
+        self.lua.execute('WOW_PROJECT_ID = 18; PriceHeadDB.accountGold = nil; fire("ACCOUNT_MONEY")')
+        self.assertEqual(shared(), {})
 
     def test_a_damaged_character_does_not_stop_the_others(self):
         t = CLOCK % (19, 9, 0)

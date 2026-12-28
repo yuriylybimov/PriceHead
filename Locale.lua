@@ -20,6 +20,7 @@ L.tip = {
   sells = "Sells",
   perDay = "%s+/day",          -- "+": at least (the game's font may lack "≥")
   perWeek = "%s+/week",
+  onlyListed = "%s listed",      -- 0.32.0: the auction house has no sales a day yet
   listed = "%s · %s listed",     -- 0.21.0: "42+/day · 214 listed"
   de = "Expected Disenchant Value",   -- owner, 7.12
   dePart = "   %s",              -- Shift over one piece: a result of disenchanting it, indented under the value
@@ -51,7 +52,82 @@ L.tip = {
           bound = "bound: the price for reference, no Sells line (it cannot be sold)" },
 }
 
--- /ph and /ph help (0.19.3, owner 9 Dec 2026). /ph: the state in three lines (a fourth when a switch is away from its
+-- 0.32.0: the price of loot after the game's own chat line: " · 3g 28s auction", the sum in the window's gold, the rest in its
+-- grey; "x1" after the dot when the game wrote no number (Kit.lua, "gold" and "muted"): white would run into the white name of a common item
+L.loot = { tail = " |cff949494·%s|r |cffeda94b%s|r |cff949494%s|r", gold = "%sg", silver = "%ds", copper = "%dc", atLeast = "%s+", one = " x1",
+           auction = "auction", vendor = "vendor", disenchant = "disenchant" }
+
+-- 0.32.0: the window's header
+L.window = { who = "%s · %s", resize = "Drag to resize, double-click to reset", prices = "Prices %s", noPrices = "No prices yet" }
+
+-- 0.32.0: the window's page "Gold Ledger"
+L.gold = {
+  title = "Gold Ledger", about = "What this character earned and spent.", warband = "%s Warband bank: %s, seen %s", days = "%dD", all = "All", whose = "%s's gold", gold = "Gold",
+  byDay = { income = "Income by day", expenses = "Expenses by day" }, byWeek = { income = "Income by week", expenses = "Expenses by week" },
+  nothing = { income = "No sales", expenses = "No expenses" }, never = "Your first sale or expense shows here",
+  noneIn = { income = "No sales in %d days", expenses = "No purchases or payments in %d days" }, noneYet = { income = "No sales yet", expenses = "No purchases or payments yet" },
+  above = { income = "Income above: %s", expenses = "Expenses above: %s" },       -- why it is not the sum of the bars: "+12g other"
+  waits = "%s still in the mailbox", came = "%s from earlier sales", back = "%s deposits back", paid = "%s auction deposits", rest = "%s other",
+  aDay = "%s a day", part = "%s %s", otherSince = "Other since %s",
+  months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" },
+  day = "%d %s", today = "Today", weekTo = "Week to %s", thatDay = "that day", thatWeek = "that week", same = "No change",
+  income = "Income", expenses = "Expenses", sold = "Items sold", best = "Best seller",
+  parts = "%s %s · %s %s",       -- "Auction 861 · other 157"
+  auction = "Auction", vendor = "Vendor", purchases = "Purchases", repairs = "Repairs", flights = "Flights", trainers = "Trainers", postage = "Postage",
+  other = "other", onlyOther = "Other",
+  noIncome = "Nothing earned", noExpenses = "Nothing spent",
+  onAuction = "On the auction house", noSales = "No auction sales yet", firstSale = "Your first sale shows here",
+  noSalesIn = "No auction sales in %d days",
+  inDays = "in %d days", since = "since %s", noChange = "No change %s",
+  movedIn = "%s from your other characters", movedOut = "%s to your other characters",
+  mailWaits = "%s from your sales is still in the mailbox",
+  mail = "Some sale gold may still be in the mailbox",
+  unread = "The game has not told your gold yet",
+}
+
+-- 0.32.0: the window's page "Trades & Expenses"
+L.trades = {
+  title = "Trades & Expenses", about = "Every sale, purchase, payment and transfer of this character.", hint = "Find an item",
+  nothing = "Nothing found", empty = "No trades yet. Your sales, purchases and payments show here.",
+  all = "All", sales = "Sales", purchases = "Purchases", expenses = "Expenses",
+  item = "Item", what = "What", qty = "Qty", each = "Each", total = "Total", when = "When",
+  sale = "Sale", vendor = "Vendor", purchase = "Purchase", expense = "Expense",
+  repairs = "Repairs", flight = "Flight", trainer = "Trainer", professions = "Profession trainer", unknown = "Unknown item",
+  transfer = "Transfer", to = "To %s", from = "From %s", warband = "Warband bank",
+  one = "1 record", many = "%s records", shown = "Shown here", shownMoves = "Transfers not counted. Shown here", movesOnly = "Transfers not counted", yesterday = "Yesterday", daysAgo = "%d days ago",
+}
+
+-- 0.32.0: the window's page "Inventory"
+L.inventory = {
+  title = "Inventory", hint = "Find an item",
+  nothing = "Nothing found", empty = "Nothing in your bags to sell",
+  all = "All", auction = "Auction", vendor = "Vendor", disenchant = "Disenchant",
+  bags = "Bags", bank = "Bank", account = "Warband", soulbound = "soulbound", warbound = "warbound",
+  item = "Item", pays = "Pays most", have = "Have", each = "Each", get = "You get for all", sells = "Sells a day",
+  count = "%s × %s = %s", countCut = "%s × %s − 5%% = %s",
+  one = "1 item you can sell", many = "%s items you can sell", without = ", %s without a price", sum = "If you sell it all",
+  oneShown = "1 item", manyShown = "%s items", shown = "Shown here",
+  bankSeen = "Bank seen %s", accountSeen = "Warband bank seen %s",
+  bankUnseen = "Open your bank once to see it here", accountUnseen = "Open your Warband bank once to see it here",
+  bankEmpty = "Your bank is empty", accountEmpty = "Your Warband bank is empty", accountNone = "You have no Warband bank tabs yet",
+  bankNothing = "Nothing in your bank to sell", accountNothing = "Nothing in your Warband bank to sell",
+}
+
+-- 0.32.0: the window's page "Settings"
+L.settings = {
+  title = "Settings", about = "What PriceHead shows in the game.", reset = "Reset to defaults",
+  chat = "Loot price in chat", chatAbout = "The highest of these is added to the game's own loot line",
+  auction = "Auction price, before the 5% cut", vendor = "Vendor price", disenchant = "Disenchant value",
+  quality = "Item quality", qualities = { "All", "Common+", "Uncommon+", "Rare+" }, least = "Worth at least",
+  tip = "Item tooltip", tipAbout = "The price is always there, add what you need",
+  sells = "Sales a day and how many are listed", listed = "How many are listed", craftCost = "Craft cost", trade = "Your last trade", tradeRetail = "Your last trade, except gear",
+  craft = "Profession window", craftAbout = "Craft cost and profit under the reagents",
+  scan = "Auction house scan", scanAbout = "Reads fresh prices when you open the auction house", scanSays = "Say in chat how it goes",
+  see = "What you will see", seeChat = "Chat", loot = "You receive loot: %s", lootMany = "You receive loot: %sx%d",
+  binds = "Binds when equipped", waist = "Waist", mail = "Mail",
+}
+
+-- /ph status and /ph help (0.19.3, owner 9 Dec 2026; /ph itself opens the window since 0.32.0). The state in three lines (a fourth when a switch is away from its
 -- default); /ph help: every command by what it does, "%s" is the switch as it is now.
 L.state = {
   unsaved = "%d new since the last save. /ph save writes them (reloads the UI).",
@@ -69,12 +145,20 @@ L.state = {
   scanReady = "full scan: ready",
   scanIn = "next full scan in %d min",
   lastError = "Last error (%s, %d times, %s): %s",
+  -- what /ph status says
+  prices = "Prices: %s %s, %s",
+  pricesOld = "Prices: %s %s, %s. Start the PriceHead app, then /reload",
+  scanned = "Auction house scan: %s", notScanned = "Auction house scan: not yet. Open the auction house",
+  scanOff = "Auction house scan: off. /ph scan on turns it on",
+  recorded = "Recorded for %s: %s sales, purchases and payments", recordedOne = "Recorded for %s: 1 sale, purchase or payment",
+  noError = "No errors", error = "There was an error %s. /ph debug shows it",
   helpHint = "/ph help: all commands and settings.",
   changed = "Changed: %s.",
+  loot = "loot prices in chat off (/ph loot on)",
   tooltip = "PH lines in tooltips off (/ph tooltip on)",
   craft = "craft cost in the profession window off (/ph craft on)",
   scan = "full scan off (/ph scan on)",
-  scanmsg = "scan chat line off (/ph scanmsg on)",
+  scanmsg = "scan chat lines off (/ph scanmsg on)",
   autosync = "autosync on (/ph autosync off)",
   reminder = "save reminder: %s (/ph reminder off)",
 }
@@ -88,10 +172,13 @@ L.help = {
   autosync = "  /ph autosync on|off: reload by itself after the mailbox, a merchant or the AH (now: %s).",
   tooltip = "  /ph tooltip on|off: the PH lines in item tooltips (now: %s).",
   craft = "  /ph craft on|off: Craft cost and AH profit in the profession window (now: %s).",
+  loot = "  /ph loot on|off: what your loot is worth, after its chat line (now: %s).",
   why = "  /ph why [itemId]: why an item has no PH lines.",
   scan = "  /ph scan on|off: the full scan when the auction house opens (now: %s).",
-  scanmsg = "  /ph scanmsg on|off: the chat line when a scan is read (now: %s).",
-  status = " /ph status: the details and the last entries (for a bug report).",
+  scanmsg = "  /ph scanmsg on|off: the chat lines about the scan (now: %s).",
+  window = " /ph: open or close the PriceHead window.",
+  status = " /ph status: how old the prices are, the last scan, how much is recorded.",
+  debug = " /ph debug: the details for a bug report.",
   on = "on",
   off = "off",
 }

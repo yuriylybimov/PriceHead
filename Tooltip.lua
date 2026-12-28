@@ -167,14 +167,32 @@ local function suffixOf(itemId, full)
   local tail = full:match("^.* (of .+)$")
   return tail
 end
--- The price one unit costs or brings, the freshest there is: the in-game scan, else the app; the real price before the
--- lowest lot. nil when nothing is known.
+-- 0.32.0 (owner, 25 Dec): the price of a plain item, read here for the tooltip, the chat and the crafts alike: {price, at =,
+-- listed =, from = "scan" | "app" | "search" | "lowest"} or nil. It means one thing, the price at 15% of the units on sale,
+-- from the newest of the scan, a search with every row and the app. A lowest lot seen later says only that nothing is
+-- cheaper: it is the price when it stands above the known one, or when nothing else is known.
+local function plainPrice(itemId, link)
+  local A = appData()
+  local it, sc, P = A.items and A.items[itemId], freshScan(itemId), nil
+  -- gear in the bags has no plain scan price: its own name in the scan's gear (a piece without a suffix, or an
+  -- enchanted or gemmed one: the same lots). The scan keeps only weapons and armour there (Scan.lua bagGear)
+  if not sc and WOW_PROJECT_ID == 18 then
+    local at = scanHere(DAY)
+    local g = at and (ns.Scan.gear(itemId) or {})[(link and fullName(link)) or ns.itemName(itemId)]
+    if type(g) == "table" and not (it and A.at and A.at >= at) then sc = { g[1], g[2], at, g[4] } end
+  end
+  if sc then P = { sc[4] or sc[1], at = sc[3], listed = sc[2], from = "scan" }
+  elseif it and (it[1] or it[2]) then P = { it[1] or it[2], at = A.at, listed = it[3], from = "app" } end
+  local lv = DB and DB.live and DB.live[itemId]
+  if not (lv and ns.Scan.isHere(lv[4])) then return P end              -- 0.29.0: seen on this auction house
+  local function newer(at) return now() - at < DAY and not (P and tonumber(P.at) and P.at >= at) end
+  if lv[5] and newer(lv[6]) then P = { lv[5], at = lv[6], listed = lv[7], from = "search" } end
+  if newer(lv[3]) and (not P or lv[1] > P[1]) then P = { lv[1], at = lv[3], listed = lv[2], from = "lowest" } end
+  return P
+end
 local function unitPrice(itemId)
-  local sc = freshScan(itemId)
-  if sc then return sc[4] or sc[1] end
-  local it = appData().items and appData().items[itemId]
-  if it then return it[1] or it[2] end
-  return nil
+  local P = plainPrice(itemId)
+  return P and P[1]
 end
 local lastStep = nil                                                  -- the variant step that answered (/ph why)
 local CUT = 0.05                                                      -- the auction house's cut of a sale
@@ -287,8 +305,8 @@ local function vendorPrice(itemId)
 end
 -- 0.15.0 (PriceHead): the PH lines of one item, a list of {left, right}, every left text "PH <what>", in this order:
 --   Price (or Any suffix, or Not seen on the AH), Sells, Craft cost, Disenchant avg, Vendor pays more, your newest trade.
--- Price: what a unit really sells for (the app's real price, or the scan's; a live search or a variant from the scan
--- has only its lowest lot), the age of its data in brackets, the 24 h change in colour when it moved by 1s or more.
+-- Price: what a unit really sells for, the price at 15% of the units on sale (plainPrice above says from where); the age of
+-- its data in brackets, the 24 h change in colour when it moved by 1s or more.
 -- No lowest-lot line (owner, 7.12): the auction house, AuctionDB and Auctionator show it. A suffix variant is priced by
 -- its own full name (no suffix in the label: the item's name shows it): 1) this house's scan of the gear in the bags
 -- (at most 24 h old), 2) the app's data; when neither has it, "Any suffix" (0.22.0; was "Similar") with the range of
@@ -304,14 +322,11 @@ local function anyValue(r)
   local units = tonumber(r[4])
   return (units and units >= 1) and T.listed:format(value, count(units)) or value
 end
-local function TooltipLines(itemId, link, bound, stack, shift)
-  lastStep = nil
-  -- 0.17.0 (Shift, owner 7.12): over a stack the money lines are the stack's total and say "×N" in blue; over one piece
-  -- (gear) the disenchant line opens into its results
-  local n = (shift and tonumber(stack) and tonumber(stack) > 1) and math.floor(tonumber(stack)) or 1
-  if not itemId then return {} end
-  if DB and DB.opt and DB.opt.tooltip == false then return {} end
-  local T, A = ns.L.tip, appData()
+-- Every price known of one item and what it was read from. price: what a unit goes for, nil when this very suffix or level
+-- has none (then `last` or `others` may say something)
+local function pricesOf(itemId, link, bound)
+  local A = appData()
+  local step
   local variant = auctionVariant(link)          -- an enchant or gems do not make another AH product (3 Dec)
   -- Retail (0.28.0): gear is one AH product per item level and suffix, whether this piece carries bonus ids or not. The addon's own
   -- scan knows a piece only by its name, which every level shares, so there it gives "Any version", never "Price"
@@ -321,21 +336,13 @@ local function TooltipLines(itemId, link, bound, stack, shift)
     if levels then own, rest = ns.Prices.variants(A, itemId, link) end
     variant = own ~= nil or #rest > 0 or ns.Prices.last(A, itemId, link) ~= nil or (not (A.items and A.items[itemId]) and scanHere(DAY) and next(ns.Scan.gear(itemId) or {}) ~= nil)
   end
-  local anyLabel = retail and T.anyVersion or T.anySuffix
-  local out = {}
-  local function row(label, value) out[#out + 1] = { T.mark:format(label), value } end
-  local function times(label) return n > 1 and T.times:format(label, BLUE .. T.count:format(n) .. "|r") or label end
-  local function aged(label, src)
-    local at = src and tonumber(src.at)
-    return at and T.meta:format(label, agoText(at)) or label
-  end
   -- the prices: each with its source {at = when}
   local minP, minSrc, realP, realSrc, others, othersSrc, change, it
   local last                                    -- 0.31.0: {price, when} of a variant that is not on sale now
   local listed                                  -- 0.21.0: the units on the AH, from the same data as the price
   -- 0.15.1 (owner, 7.12): a bound piece (worn, soulbound) shows its price too: what it is worth, what a new one costs.
   -- It cannot be sold, so it gets no Sells line and no "not seen", and disenchanting is never green against that price.
-  if bound and not variant then lastStep = "bound" end
+  if bound and not variant then step = "bound" end
   if variant then
     local full = fullName(link)
     local at = scanHere(DAY)
@@ -344,10 +351,10 @@ local function TooltipLines(itemId, link, bound, stack, shift)
     if levels or A.suffixes then v = ns.Prices.variants(A, itemId, link)
     else v = full and type(A.vn) == "table" and A.vn[full] end
     if type(mine) == "table" then
-      lastStep = "scan"
-      minP, minSrc, listed = mine[1], { at = at }, mine[2]
+      step = "scan"
+      realP, realSrc, listed = mine[4] or mine[1], { at = at }, mine[2]
     elseif type(v) == "table" then
-      lastStep = "app"
+      step = "app"
       local src = { at = A.at }
       minP, minSrc, realP, realSrc, listed = v[2] or v[1], src, v[1], src, v[3]
     else
@@ -359,50 +366,68 @@ local function TooltipLines(itemId, link, bound, stack, shift)
       -- app's data has no older one; the scan may have looked later
       last = ns.Prices.last(A, itemId, link)
       if last and looked and at - last[2] > DAY then last = nil end
-      lastStep = last and "last" or r and "others" or "none"
+      step = last and "last" or r and "others" or "none"
     end
   else
     it = A.items and A.items[itemId]
-    local lv = DB and DB.live and DB.live[itemId]
-    if lv and (now() - lv[3] >= DAY or not ns.Scan.isHere(lv[4])) then lv = nil end      -- 0.29.0: seen on this auction house
-    local sc = freshScan(itemId)
-    if sc and lv and lv[3] > sc[3] then sc = nil end                  -- what you searched after the scan is newer
-    if sc then lv = nil end
-    -- gear in the bags has no plain scan price: its own name in the scan's gear (a piece without a suffix, or an
-    -- enchanted or gemmed one: the same lots). The scan keeps only weapons and armour there (Scan.lua bagGear)
-    if not retail and not sc and not lv then
-      local at = scanHere(DAY)
-      local g = at and (ns.Scan.gear(itemId) or {})[(link and fullName(link)) or ns.itemName(itemId)]
-      if type(g) == "table" and not (it and A.at and A.at >= at) then sc = { g[1], g[2], at } end
-    end
-    local appSrc = it and { at = A.at }
-    if sc then
-      minP, minSrc = sc[1], { at = sc[3] }
-      realP, realSrc = sc[4], minSrc
-      listed = sc[2]
-      -- 24 h against the app's market a day before its snapshot (market / (1 + change))
+    local P = plainPrice(itemId, link)
+    if P then
+      realP, realSrc, listed = P[1], { at = P.at }, P.listed
+      -- 24 h: the app's own; for a scan or a search against the app's market a day before its data (market / (1 + change)).
+      -- A lowest lot is no market price, so it has none
       local market, ch = it and it[1], it and it[6]
-      if market and ch and sc[4] then
+      if P.from == "app" then change = ch
+      elseif P.from ~= "lowest" and market and ch then
         local before = market / (1 + ch / 100)
-        if before > 0 then change = math.floor((sc[4] / before - 1) * 100 + 0.5) end
-      end
-    else
-      if lv then minP, minSrc = lv[1], { at = lv[3] }
-      elseif it then minP, minSrc = it[2] or it[1], appSrc end
-      -- the app's real price, unless what you searched in game is newer than the app's data (then that lowest lot is
-      -- the freshest price there is)
-      if it and not (lv and not (tonumber(A.at) and A.at >= lv[3])) then realP, realSrc, change = it[1], appSrc, it[6] end
-      -- the units listed: the search when it is newer than the app's data (its price is the line's), else the app's
-      if lv and not realP then listed = lv[2] elseif it then listed = it[3] end
-      -- 0.15.3: the price you searched gets its 24 h change too, against the app's price a day before its data (owner,
-      -- 7.12: Elixir of the Mongoose had no percent)
-      if lv and not realP and it and it[1] and it[6] then
-        local before = it[1] / (1 + it[6] / 100)
-        if before > 0 then change = math.floor((lv[1] / before - 1) * 100 + 0.5) end
+        if before > 0 then change = math.floor((P[1] / before - 1) * 100 + 0.5) end
       end
     end
   end
-  local priceP, priceSrc = realP or minP, realP and realSrc or minSrc
+  return { variant = variant, retail = retail, levels = levels, price = realP or minP, src = realP and realSrc or minSrc,
+           others = others, othersSrc = othersSrc, change = change, it = it, last = last, listed = listed, step = step }
+end
+-- Your newest trade of it: the label, the price of one (a sale after the cut), when. nil: none. The addon's own log and the
+-- app's data, whichever is newer. Never another version's: a suffix is told by its name, which only the log has; the item level of
+-- Retail gear is in neither; and the app's id of a Retail sale may be another rank's (Book.lua, resolve).
+local function lastTrade(A, itemId, link, variant)
+  local T, label, unit, at = ns.L.tip, nil, nil, nil
+  local gear = variant or ns.Scan.isGear(itemId)
+  if gear and WOW_PROJECT_ID ~= 18 then return nil end
+  local function newer(name, price, ts)
+    price, ts = tonumber(price), tonumber(ts)
+    if price and ts and (not at or ts > at) then label, unit, at = name, price, ts end
+  end
+  if not gear then
+    local s, b = A.sold and A.sold[itemId], A.bought and A.bought[itemId]
+    if s and WOW_PROJECT_ID == 18 then newer(T.sold, s[1], s[2]) end
+    if b then newer(T.bought, b[1], b[2]) end
+  end
+  local own = ns.Book.last(itemId, gear and (link and fullName(link) or ns.itemName(itemId)) or nil)
+  if own then newer(own.kind == "as" and T.sold or T.bought, own.each, own.ts) end
+  return label, unit, at
+end
+
+local function TooltipLines(itemId, link, bound, stack, shift)
+  lastStep = nil
+  -- 0.17.0 (Shift, owner 7.12): over a stack the money lines are the stack's total and say "×N" in blue; over one piece
+  -- (gear) the disenchant line opens into its results
+  local n = (shift and tonumber(stack) and tonumber(stack) > 1) and math.floor(tonumber(stack)) or 1
+  if not itemId then return {} end
+  if not ns.Options.get("tooltip") then return {} end
+  local T, A = ns.L.tip, appData()
+  local P = pricesOf(itemId, link, bound)
+  lastStep = P.step
+  local variant, retail, levels, others, othersSrc = P.variant, P.retail, P.levels, P.others, P.othersSrc
+  local change, it, last, listed = P.change, P.it, P.last, P.listed
+  local anyLabel = retail and T.anyVersion or T.anySuffix
+  local out = {}
+  local function row(label, value) out[#out + 1] = { T.mark:format(label), value } end
+  local function times(label) return n > 1 and T.times:format(label, BLUE .. T.count:format(n) .. "|r") or label end
+  local function aged(label, src)
+    local at = src and tonumber(src.at)
+    return at and T.meta:format(label, agoText(at)) or label
+  end
+  local priceP, priceSrc = P.price, P.src
   if priceP then
     local value = coins(priceP * n, true)
     -- the 24 h change only when it moved the price by 1s or more (a few copper of a cheap item is noise)
@@ -449,13 +474,16 @@ local function TooltipLines(itemId, link, bound, stack, shift)
     end
   end
   local low = not bound and it and tonumber(it[7])
-  if low and low > 0 then
+  if low and low > 0 and ns.Options.get("tipSells") then
     -- 0.21.0 (owner, 12.12): "42+/day · 214 listed", the supply beside the sure buys (never as "days": the buys are a
     -- lower bound); per unit, Shift does not multiply it
     local units = tonumber(listed)
     local function withListed(t) return (units and units >= 1) and T.listed:format(t, count(units)) or t end
     if low >= 1 then row(T.sells, withListed(T.perDay:format(count(low))))
     elseif math.floor(low * 7) >= 1 then row(T.sells, withListed(T.perWeek:format(count(low * 7)))) end
+  elseif not bound and not variant and (tonumber(listed) or 0) >= 1 and ns.Options.get("tipSells") and not ns.Prices.has(A, "sales") then
+    -- 0.32.0 (owner, 28 Dec 2026): no sale a day is known on this whole auction house: how many are listed stays
+    row(T.sells, T.onlyListed:format(count(listed)))
   end
   -- 0.16.0: what one costs to craft; beside it in brackets the profit of crafting and selling one after the AH cut (a
   -- bound piece too: a new one can be sold). A recipe item ("Pattern: X", the app's taught[id]) shows the cost of what it teaches,
@@ -463,7 +491,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   local makes = A.taught and tonumber(A.taught[itemId])
   local craftOf, sellOf = itemId, priceP
   if makes then craftOf, sellOf = makes, unitPrice(makes) end
-  local cc = craftCost(craftOf)
+  local cc = ns.Options.get("tipCraft") and craftCost(craftOf)
   if cc then
     local value = coins(cc * n, true)
     if sellOf then                               -- 0.16.1: a bound piece too: the profit of crafting and selling a new one
@@ -476,7 +504,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   -- "at least" when only part of the outcomes is known; green when it beats selling (after the cut). A suffix variant
   -- too: the item level and quality decide, not the suffix.
   local de = A.de and A.de[itemId]
-  if de and de[1] and de[1] > 0 then
+  if de and de[1] and de[1] > 0 and ns.Options.get("tipDe") then
     local txt = (de[2] == 1 and T.deAbout or T.deAtLeast):format(coins(de[1], true))
     if priceP and not bound and de[1] > priceP * (1 - CUT) then txt = GREEN .. txt .. "|r" end
     row(T.de, txt)
@@ -504,11 +532,10 @@ local function TooltipLines(itemId, link, bound, stack, shift)
     local other = bound and (de and de[1]) or (not bound and priceP and priceP * (1 - CUT))
     if other and vend > other then row(times(bound and T.vendorBound or T.vendor), coins(vend * n, true)) end
   end
-  -- your newest trade of it, one line
-  local s, b = A.sold and A.sold[itemId], A.bought and A.bought[itemId]
-  local t, label = s, T.sold
-  if b and (not s or (tonumber(b[2]) or 0) > (tonumber(s[2]) or 0)) then t, label = b, T.bought end
-  if t then row(T.meta:format(label, agoText(t[2])), coins(t[1], true)) end
+  if ns.Options.get("tipTrade") then
+    local label, unit, at = lastTrade(A, itemId, link, variant)
+    if label then row(T.meta:format(label, agoText(at)), coins(unit, true)) end
+  end
   return out
 end
 -- the drawing (8g): the whole left text light orange, values white
@@ -642,10 +669,6 @@ local function resultPrice(outId, link)
   if auctionVariant(link) or (retail and (own or #rest > 0)) then
     return own and (own[1] or own[2]) or nil
   end
-  local it, sc = A.items and A.items[outId], freshScan(outId)
-  local lv = DB and DB.live and DB.live[outId]
-  if lv and now() - lv[3] < DAY and ns.Scan.isHere(lv[4]) and not (sc and lv[3] <= sc[3])
-     and not (it and it[1] and tonumber(A.at) and A.at >= lv[3]) then return lv[1] end
   return unitPrice(outId)
 end
 -- The cost "3g 01s" and, when the result has a price, the profit "+1g" in green or "-1g" in red; or nil, nil and the text
@@ -674,7 +697,7 @@ local function craftValue(reagents, outId, made, link)
   return coins(cost, true), profit and (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r"
 end
 local function craftLines(reagents, outId, made, link)
-  if DB and DB.opt and DB.opt.tooltip == false then return {} end
+  if not (ns.Options.get("tooltip") and ns.Options.get("tipCraft")) then return {} end
   local T = ns.L.tip
   local value, profit, missing = craftValue(reagents, outId, made, link)
   -- the profit in brackets (owner, 7.12: two sums side by side read as two prices)
@@ -822,7 +845,7 @@ end
 function CraftLine.update()
   if not craftFrame then return end
   craftFrame:Hide()                                                       -- first: no sum of the last recipe after an error
-  if DB and DB.opt and DB.opt.craft == false then return end               -- 0.30.4: /ph craft off
+  if not ns.Options.get("craft") then return end                          -- 0.30.4: /ph craft off
   local info = craftForm:GetRecipeInfo()
   local deal = craftForm.GetTransaction and craftForm:GetTransaction()
   local value, profit, missing
@@ -859,6 +882,7 @@ function CraftLine.later()
 end
 function CraftLine.frame() return craftFrame end                          -- the tests
 ns.CraftLine = CraftLine
+ns.Options.onChange(CraftLine.update)
 ns.On("TRADE_SKILL_SHOW", function()
   safe(function()
     local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
@@ -885,7 +909,7 @@ end)
 -- 0.28.1 (owner, 22 Dec 2026): battle pets. The game shows them in a window of its own, not an item tooltip: a caged pet
 -- in the bags, a lot, a pet link in the chat.
 local function PetLines(species, level, quality)
-  if DB and DB.opt and DB.opt.tooltip == false then return {} end
+  if not ns.Options.get("tooltip") then return {} end
   local T, A = ns.L.tip, appData()
   if type(A.pets) ~= "string" or type(species) ~= "number" then return {} end
   local journal = C_PetJournal and C_PetJournal.GetPetInfoBySpeciesID
@@ -970,6 +994,65 @@ PriceHead.craftLines = craftLines
 ns.Tooltip = { lines = TooltipLines, petLines = PetLines, agoText = agoText, last = function() return lastTip end,
                step = function() return lastStep end }        -- the variant step of the last lines built (/ph why)
 ns.coins = coins
+ns.Tooltip.count = count
+-- 0.32.0, for the price of loot: the "PH Price" of one unit, never a range of others nor a last price; nil without one
+function ns.Tooltip.priceOf(itemId, link) return pricesOf(itemId, link).price end
+-- what disenchanting one gives on average (after the AH cut), and whether every result is known
+function ns.Tooltip.deOf(itemId)
+  local A = appData()
+  local de = A.de and A.de[itemId]
+  if de and tonumber(de[1]) and de[1] > 0 then return de[1], de[2] == 1 end
+end
+-- the sure sales a day of a plain item (the app's); a suffix or a level has none of its own
+function ns.Tooltip.sellsOf(itemId, link)
+  local it = pricesOf(itemId, link).it
+  return it and tonumber(it[7]) or nil
+end
+-- a caged battle pet: the price of its species, level and quality
+function ns.Tooltip.petPrice(species, level, quality)
+  local A = appData()
+  local own = type(A.pets) == "string" and ns.Prices.pet(A, species, level, quality)
+  return own and (own[1] or own[2]) or nil
+end
+ns.Tooltip.fullName = fullName
+-- a weapon or armour: it may come in several item levels
+function ns.Tooltip.isGear(itemId) return ns.Scan.isGear(itemId) and true or false end
+-- is there any disenchant data at all: without it no screen offers it
+function ns.Tooltip.hasDe()
+  local de = appData().de
+  return type(de) == "table" and next(de) ~= nil
+end
+
+-- is any sale a day known on this auction house (Prices.lua, has)
+function ns.Tooltip.hasSells() return ns.Prices.has(appData(), "sales") end
+-- is it known of anything how many are listed: from the prices, or from the player's own scan or a search of the last day
+function ns.Tooltip.hasListed()
+  if ns.Prices.has(appData(), "units") then return true end
+  if scanHere() and next(DB.scan.items or {}) then return true end
+  for _, lv in pairs(DB and DB.live or {}) do
+    if ns.Scan.isHere(lv[4]) and now() - lv[3] < DAY then return true end
+  end
+  return false
+end
+
+-- The PH lines of a belt that is not there, for the settings: the same words, order and switches as TooltipLines above
+-- (tests/test_settings.py holds the two together). On Retail gear has no last trade, so neither has the belt
+function ns.Tooltip.sample()
+  local get, T, out = ns.Options.get, ns.L.tip, {}
+  if not get("tooltip") then return out end
+  local function row(label, value) out[#out + 1] = { T.mark:format(label), value } end
+  local price, cost = 4000, 3100
+  row(T.meta:format(T.price, T.ago.min:format(12)), coins(price, true))
+  if get("tipSells") then
+    if ns.Tooltip.hasSells() then row(T.sells, T.listed:format(T.perDay:format(count(12)), count(38)))
+    elseif ns.Tooltip.hasListed() then row(T.sells, T.onlyListed:format(count(38))) end
+  end
+  if get("tipCraft") then row(T.craftCost, T.withProfit:format(coins(cost, true), GREEN .. "+" .. coins(price * (1 - CUT) - cost, true) .. "|r")) end
+  if get("tipDe") and ns.Tooltip.hasDe() then row(T.de, GREEN .. T.deAbout:format(coins(8500, true)) .. "|r") end
+  if get("tipTrade") and WOW_PROJECT_ID == 18 then row(T.meta:format(T.sold, T.ago.d:format(2)), coins(3800, true)) end
+  return out
+end
+function ns.Tooltip.color() return TIP[1], TIP[2], TIP[3] end
 
 -- 0.17.0: Shift pressed or released over an item: build its tooltip again (the button's own OnEnter), so the totals or
 -- the disenchant results show without moving the mouse.

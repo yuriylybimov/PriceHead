@@ -64,7 +64,7 @@ class ItemTooltip(unittest.TestCase):
 
     def app_data(self, at_offset=0):
         self.run_('_t = 2000000; PriceHeadAppData = {["v"] = 1, ["house"] = "Horde #113", ["region"] = "EU", '
-                  '["at"] = %d, ["items"] = {[2770] = {12550, 11000, 300, 3, 41.5}, [2589] = {50, 49, 12, 0}}, '
+                  '["at"] = %d, ["items"] = {[2770] = {12550, 11000, 300, 3, 41.5}, [2589] = {50, 49, 12, 0}, [1] = {100, 100, 1, 0, nil, nil, 5}}, '     # 1: the house has sales a day
                   '["sold"] = {[2770] = {11900, 2000000 - 7200}}, ["bought"] = {[2589] = {45, 2000000 - 600}}}'
                   % (2000000 - at_offset))
 
@@ -116,13 +116,23 @@ class ItemTooltip(unittest.TestCase):
         self.run_('PriceHeadAppData["items"][2770][7] = nil')                    # an older app file: no line
         self.assertFalse([l for l in self.lines(2770) if l[0] == 'PH Sells'])
 
+    def test_a_house_without_any_sale_a_day_says_only_how_many_are_listed(self):
+        """Owner, 28 Dec 2026: the sales of Forever in the US are not counted yet; the switch stays the same one."""
+        self.app_data()
+        self.run_('PriceHeadAppData["items"] = {[2770] = {12550, 11000, 1300, 3}, [2589] = {50, 49, nil, 0}}')
+        self.assertIn(('PH Sells', '1,300 listed'), self.lines(2770))
+        self.assertNotIn('PH Sells', [l[0] for l in self.lines(2589)])                   # not known: nothing
+        self.assertNotIn('PH Sells', [l[0] for l in self.lines(2770, None, True)])       # bound: not for sale
+        self.run_('ns.Options.set("tipSells", false)')
+        self.assertNotIn('PH Sells', [l[0] for l in self.lines(2770)])
+
     def test_sells_says_how_many_are_listed_from_the_price_source(self):
         # 0.21.0 (owner, 12.12): "42+/day · 214 listed": the units on the AH beside the sure buys, from the same data as
         # the price (the scan, a newer search, else the app); never a "days of supply" (owner, 11.12)
         self.app_data()
         self.run_('PriceHeadAppData["items"][2770][7] = 30')
         self.assertIn(('PH Sells', '30+/day · 300 listed'), self.lines(2770))            # the app's units
-        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 30, PriceHead.houseKey()}; PriceHeadAppData["at"] = 2000000 - 60')
+        self.run_('PriceHeadDB.live[2770] = {10000, 1340, 2000000 - 30, PriceHead.houseKey(), 11000, 2000000 - 30, 1340}; PriceHeadAppData["at"] = 2000000 - 60')
         self.assertIn(('PH Sells', '30+/day · 1,340 listed'), self.lines(2770))          # a newer search
         self.run_('PriceHeadAppData["at"] = 2000000 - 10')
         self.assertIn(('PH Sells', '30+/day · 300 listed'), self.lines(2770))            # the app is newer again
@@ -135,11 +145,11 @@ class ItemTooltip(unittest.TestCase):
         self.app_data(at_offset=3600)
         self.run_('PriceHeadAppData["items"][2770][7] = 30')
         self.full_scan(2000000 - 600, {2770: (9000, 10, 13000)})
-        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 60, PriceHead.houseKey()}')          # searched after the scan
+        self.run_('PriceHeadDB.live[2770] = {10000, 1340, 2000000 - 60, PriceHead.houseKey(), 11000, 2000000 - 60, 1340}')          # searched after the scan
         self.assertIn(('PH Sells', '30+/day · 1,340 listed'), self.lines(2770))
-        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 900, PriceHead.houseKey()}')         # searched before the scan
+        self.run_('PriceHeadDB.live[2770] = {10000, 1340, 2000000 - 900, PriceHead.houseKey(), 11000, 2000000 - 900, 1340}')         # searched before the scan
         self.assertIn(('PH Sells', '30+/day · 10 listed'), self.lines(2770))
-        self.run_('PriceHeadDB.live[2770] = {11000, 0, 2000000 - 60, PriceHead.houseKey()}')             # a partly loaded search: unknown
+        self.run_('PriceHeadDB.live[2770] = {14000, 0, 2000000 - 60, PriceHead.houseKey()}')             # a partly loaded search, dearer: units unknown
         self.assertIn(('PH Sells', '30+/day'), self.lines(2770))
 
     def test_listed_of_bag_gear_comes_from_its_scan(self):
@@ -198,17 +208,17 @@ class ItemTooltip(unittest.TestCase):
 
     def test_a_live_search_alone_is_the_price_the_app_real_price_wins(self):
         self.run_('PriceHeadAppData = nil; _t = 3000000; PriceHeadDB.live[2770] = {120, 5, 3000000 - 120, PriceHead.houseKey()}')
-        self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1s 20c')])       # no app data: the lowest lot it saw
+        self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1s 20c'), ('PH Sells', '5 listed')])       # no app data: the lowest lot it saw
         self.adb()
-        self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1s 20c')])
+        self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1s 20c'), ('PH Sells', '5 listed')])
         self.app_data()
         self.run_('PriceHeadDB.live[2770] = {11000, 340, 2000000 - 120, PriceHead.houseKey()}')
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
     def test_a_searched_price_gets_its_24h_change_too(self):
-        # 0.15.3 (owner, 7.12): the lowest lot you searched is the price; its change against the app's price a day before
+        # 0.15.3 (owner, 7.12): what you searched is the price; its change against the app's price a day before
         self.app_data()
-        self.run_('PriceHeadAppData["items"][2770][6] = 25; PriceHeadDB.live[2770] = {11044, 340, 2000000 - 30, PriceHead.houseKey()}; '
+        self.run_('PriceHeadAppData["items"][2770][6] = 25; PriceHeadDB.live[2770] = {11000, 340, 2000000 - 30, PriceHead.houseKey(), 11044, 2000000 - 30, 340}; '
                   'PriceHeadAppData["at"] = 2000000 - 60')                    # app: 12550 now, 10040 a day before
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 10s 44c +10%'))
 
@@ -593,6 +603,53 @@ class ItemTooltip(unittest.TestCase):
                   'return x, "Quest", "Quest", "", 0, 12, 0 end return inst(x) end')
         self.assertEqual(self.lines(997), [])                                     # a quest item
 
+    def test_your_last_trade_comes_from_the_addons_own_log(self):
+        """The public prices have no trades: "Your last trade" was a switch that did nothing for the players without the app."""
+        self.run_('_t = 2000000')
+        def log(*lines):
+            self.run_('PriceHeadDB.log = {}')
+            for i, (ago, kind, item, name, qty, a, b, *who) in enumerate(lines, 1):
+                self.ev('PriceHeadDB.log')[i] = '%d|%s|%d|%s|%d|%d|%d|0|%s' % (2000000 - ago, kind, item, name, qty, a, b, who[0] if who else self.ns.char())
+        def trade(item, link=None):
+            return [l for l in self.lines(item, link) if 'You ' in l[0]]
+        BEAR = 'Lodestone Hoop of the Bear'
+        ORE = (7200, 'as', 2770, 'Copper Ore', 10, 1000, 50)
+        for case, lines, item, link, want in (
+                ('no trades, no line', [], 2770, None, []),
+                ('a sale is per unit after the cut', [ORE], 2770, None, [('PH You sold (2 h ago)', '95c')]),
+                ('the newer of a sale and a purchase', [ORE, (600, 'ab', 2770, 'Copper Ore', 2, 90, 0)], 2770, None, [('PH You bought (10 min ago)', '45c')]),
+                ('another character\'s', [ORE + ('Bob Example',)], 2770, None, []),
+                ('a parcel paid on delivery is not of the auction house', [(600, 'cb', 2770, 'Copper Ore', 2, 90, 0)], 2770, None, []),
+                ('a vendor and a transfer are no trade', [(700, 'vs', 2770, 'Copper Ore', 1, 9, 0), (600, 'vb', 2770, 'Copper Ore', 1, 9, 0), (500, 'mv', 0, 'Bob Example', 1, 9, 0)], 2770, None, []),
+                ('this very suffix', [(7200, 'as', 14121, 'Lodestone Hoop of the Eagle', 1, 20000, 1000)], 14121, EAGLE, [('PH You sold (2 h ago)', '1g 90s')]),
+                ('another suffix of the item', [(7200, 'as', 14121, BEAR, 1, 20000, 1000)], 14121, EAGLE, [])):
+            with self.subTest(case):
+                log(*lines)
+                self.assertEqual(trade(item, link), want)
+        # with the app's data too the newer one is shown; of a suffix the app does not know which it was
+        self.app_data()
+        log((600, 'ab', 2770, 'Copper Ore', 2, 90, 0))
+        self.assertEqual(trade(2770), [('PH You bought (10 min ago)', '45c')])
+        log((9000, 'ab', 2770, 'Copper Ore', 2, 90, 0))
+        self.assertEqual(trade(2770), [('PH You sold (2 h ago)', '1g 19s')])
+        self.run_('PriceHeadAppData["sold"][14121] = {7000, 2000000 - 60}')
+        self.assertEqual(trade(14121, EAGLE), [])
+        # Retail: the log does not know the item level
+        log((7200, 'as', 14121, 'Lodestone Hoop of the Eagle', 1, 20000, 1000))
+        self.run_('_was = WOW_PROJECT_ID; WOW_PROJECT_ID = 1')
+        self.assertEqual(trade(14121, EAGLE), [])
+        # and a sale's id may be another rank's: only one that a post confirms, never the app's, which has the same id
+        self.run_('PriceHeadAppData = nil')
+        log(ORE)
+        self.assertEqual(trade(2770), [])
+        log((9000, 'ap', 2770, 'Copper Ore', 10, 100, 5), (8000, 'ap', 2771, 'Copper Ore', 10, 90, 5), (7200, 'as', 2771, 'Copper Ore', 10, 1000, 50))
+        self.assertEqual((trade(2770), trade(2771)), ([('PH You sold (2 h ago)', '95c')], []))
+        log((9000, 'ap', 2770, 'Copper Ore', 10, 100, 5), (600, 'ab', 0, 'Copper Ore', 2, 90, 0))
+        self.assertEqual(trade(2770), [])                               # a purchase known by its name alone
+        self.run_('PriceHeadDB.log = {}; PriceHeadAppData = { at = 2000000, items = { [2770] = { 1 } }, sold = { [2770] = { 70, 2000000 - 60 } }, bought = {} }')
+        self.assertEqual(trade(2770), [])
+        self.run_('WOW_PROJECT_ID = _was')
+
     def test_a_bound_piece_shows_its_price_but_no_sells_and_no_green(self):
         # 0.15.1 (owner, 7.12): a worn crafted piece still shows what it is worth; it cannot be sold, so no Sells line,
         # no "not seen", and disenchanting is not compared with a sale
@@ -605,7 +662,7 @@ class ItemTooltip(unittest.TestCase):
         self.assertEqual(self.lines(14121, EAGLE, True), [('PH Any suffix (1 min ago)', '80s · 1 listed')])
         self.run_('PriceHeadAppData["de"] = {[14121] = {50000, 1}}; PriceHeadAppData["sold"][14121] = {7000, 2000000 - 7200}')
         got = self.raw(14121, EAGLE, True)
-        self.assertEqual([l for l, _ in got], ['PH Any suffix (1 min ago)', 'PH Expected Disenchant Value', 'PH You sold (2 h ago)'])
+        self.assertEqual([l for l, _ in got], ['PH Any suffix (1 min ago)', 'PH Expected Disenchant Value'])
         self.assertNotIn('|c', got[1][1])                                         # never green for a bound piece
         self.assertEqual(self.lines(2770, None, True), [('PH Price (1 min ago)', '1g 25s 50c'), ('PH You sold (2 h ago)', '1g 19s')])
         self.assertEqual(self.lines(999, None, True), [])                         # no price: nothing, not "not seen"

@@ -104,7 +104,7 @@ class House(Prices):
     def test_two_characters_of_one_side_pvp_and_hardcore(self):
         """Each has its server type in the file, and a scan on Hardcore keeps the PvP one."""
         self.boot(after=self.SCANNED)
-        self.play('Orakh', '{ PvPRuleset = true }')
+        self.play('Alpha', '{ PvPRuleset = true }')
         self.scan(500)
         self.play('Grim', '{ HardcoreRuleset = true, PvPRuleset = true }')
         self.assertFalse(self.seen(2770))                           # the PvP prices are not his
@@ -112,15 +112,15 @@ class House(Prices):
         self.assertTrue(self.seen_at(800))
         got = dict(self.lua.eval('(function() local o = {} for k, c in pairs(PriceHeadDB.chars) do o[k] = c.rules end return o end)()'))
         types = {k.split()[0]: v for k, v in got.items()}
-        self.assertEqual((types['Orakh'], types['Grim']), ('pvp', 'hardcore'))
+        self.assertEqual((types['Alpha'], types['Grim']), ('pvp', 'hardcore'))
         self.assertEqual((self.lua.eval('PriceHeadDB.scan.house'), list(self.lua.eval('PriceHeadDB.scans'))),
                          ('Horde-hardcore', ['Horde-pvp']))
-        self.play('Orakh', '{ PvPRuleset = true }')
+        self.play('Alpha', '{ PvPRuleset = true }')
         self.assertTrue(self.seen_at(100))                          # after the login and with nothing scanned again
         self.scan(600)
         self.assertEqual((self.lua.eval('PriceHeadDB.scan.house'), list(self.lua.eval('PriceHeadDB.scans'))),
                          ('Horde-pvp', ['Horde-hardcore']))
-        self.play('Orakh', '{ PvPRuleset = true }')
+        self.play('Alpha', '{ PvPRuleset = true }')
         self.scan(700)                                              # the same house again: only its newest
         self.assertEqual(list(self.lua.eval('PriceHeadDB.scans')), ['Horde-hardcore'])
 

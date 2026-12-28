@@ -109,7 +109,7 @@ local function data(house, goods)
     return v
   end })
   return {
-    public = true, at = house.at, house = house.house, region = house.region, items = items, vn = {},
+    public = true, texts = { house.items, goods and goods.items or nil }, at = house.at, house = house.house, region = house.region, items = items, vn = {},
     crafts = shared.crafts, craftsr = shared.craftsr, taught = shared.taught,
     suffixes = house.suffixes, versions = house.versions, pets = house.pets, gone = house.gone, bonus = shared.bonus or {},
   }
@@ -217,4 +217,44 @@ local function elsewhere(A)
   return (home.faction and (faction == "Horde" or faction == "Alliance") and faction ~= home.faction) or false
 end
 
-ns.Prices = { recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, last = last, pet = pet }
+-- How old the prices of this character's auction house are: "ok", "old" (there are newer ones to get) or "none"; and when
+-- they are from. The app writes them all the time, PriceHead Data comes once a day. An app that is a few hours behind is no
+-- reason to start it (owner, 25 Dec 2026: 3 hours, not one).
+local APP_OLD, DATA_OLD = 3 * 3600, 2 * 86400
+local function age()
+  local A = ns.appData()
+  if A.away then return "none" end
+  if A.items and not A.public then
+    local at = tonumber(A.at) or 0
+    return now() - at > APP_OLD and "old" or "ok", at
+  end
+  local s, house = state()
+  if not house then return "none" end
+  return (s == "old" or now() - house.at > DATA_OLD) and "old" or "ok", house.at
+end
+
+-- 0.32.0 (owner, 28 Dec 2026): does this data know of any sale a day, and of any units on sale? A house whose sales are not
+-- counted yet (Forever in the US) has none, and no screen promises them. The lines of PriceHead Data are searched as text: its items
+-- are cut out one at a time. Asked once of the same prices.
+local SALE = "\n%d+,[^,\n]*,[^,\n]*,[^,\n]*,[^,\n]*,[^,\n]*,[%d.]*[1-9]"
+local UNITS = "\n%d+,[^,\n]*,[^,\n]*,[%d.]*[1-9]"
+local told = setmetatable({}, { __mode = "k" })
+local function has(A, what)
+  if type(A.items) ~= "table" then return false end
+  local t = told[A.items]
+  if not t then t = {}; told[A.items] = t end
+  if t[what] == nil then
+    t[what] = false
+    if A.texts then
+      for _, text in pairs(A.texts) do if text:find(what == "sales" and SALE or UNITS) then t[what] = true end end
+    else
+      local field = what == "sales" and 7 or 3
+      for _, v in pairs(A.items) do
+        if type(v) == "table" and (tonumber(v[field]) or 0) > 0 then t[what] = true; break end
+      end
+    end
+  end
+  return t[what]
+end
+
+ns.Prices = { has = has, age = age, recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, last = last, pet = pet, levelOf = levelOf }

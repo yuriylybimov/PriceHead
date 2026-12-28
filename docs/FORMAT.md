@@ -6,6 +6,7 @@ WoW writes it to `WTF/Account/<account>/SavedVariables/PriceHead.lua` on `/reloa
 PriceHeadDB = {
   version = "0.1.0",
   log   = { "ts|kind|itemId|name|qty|a|b|c|character", ... },        -- oldest first, at most 20,000 lines
+  logFrom = ts,                                                       -- 0.32.0: only when old lines were cut off: the time of the oldest one kept
   chars = { ["<character>"] = { bags = {[itemId] = count}, bank = {...}, mail = {...},
                                  money = copper, level = n, class = "WARRIOR", bagsAt = ts, bankAt = ts, mailAt = ts, seen = ts,
                                  prof = {[skillLineId] = skillLevel}, profNames = {["English skill name"] = level}, profAt = ts } },
@@ -16,6 +17,9 @@ PriceHeadDB = {
   -- 0.31.3: chars[...].goldFrom = { copper, ts }: the first gold known of the character; never changes. In a file an older
   -- version wrote it is the money and bagsAt that were there, except a zero with empty bags (a logout's), which is skipped.
   account = { [itemId] = count },       -- the shared (warband) bank, when it has been opened
+  -- 0.32.0: accountGold = { [20261228] = { copper, ts } }: the gold in the Warband bank (Retail, one sum for the account), the last
+  -- reading of each day, as chars[...].gold. Read while that bank is open and when the game says the sum changed; a missing day or
+  -- table = not seen, not zero. It is not in any character's `money`.
   -- 0.15.0: chars[...].boundBags / boundBank and accountBound = { [key] = units }: of the units above, those the game
   -- says are bound (C_Container isBound: soulbound, warbound). Written with bags / bank / account; an empty table = none
   -- bound; missing = written by an older addon (binding not known). Mail is not read for binding.
@@ -31,14 +35,18 @@ PriceHeadDB = {
   seen = { [dedupe key] = ts }, seenN = { [dedupe key] = n },   -- the addon's own bookkeeping, ignore: auction mails logged and not taken yet
   takes = {...}, inbox = {...},   -- 0.28.2, ignore too: mails just clicked, and since when each has shown its days left
   savedAt = ts,                         -- 0.4.0: when the game last wrote this file (set at logout / reload)
-  opt = { save = "button" | "off", tooltip = true, craft = true },   -- 0.7.0 / 0.5.0 / 0.30.4: how saving is offered; the tooltip lines; the profession window's lines
-  live = { [itemId] = { copper, quantity, ts, house } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
+  opt = { save = "button" | "off", loot = false, lootMin = 5000 },   -- how saving is offered; the settings away from their
+  -- defaults only (0.32.0; the list is in Options.lua). `scan` was "on" | "off" before 0.32.0, now false when off
+  -- size = 1.1: the scale the player gave the window, missing: the screen's (0.32.0)
+  live = { [itemId] = { copper, quantity, ts, house, real, real ts, real units } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
+  -- 0.32.0: real = the price at 15 % of the units, from the last search of which every row was loaded, with its own time and
+  -- units; nil without one. A later sighting of the lowest lot alone keeps it.
   -- 0.29.0: house = where it was seen: the realm on Retail ("region" for goods with one market in the region), on Forever
   -- the side and the server type ("Horde-pvp"). Missing in older entries: not used any more.
   de = { "ts|itemId|quality|itemLevel|classID|salvager|materials|character", ... },   -- 0.13.0: your disenchants, oldest first, 5000 at most
   scan = { at = ts, char = "<character>", faction = "Horde" | "Alliance" | "Neutral", house = as in live,   -- house: 0.29.0
            items = { [itemId] = { lowest per unit, units, ts, real price } },     -- the latest full scan, plain items
-           gear = { [itemId] = { ["<variant name>"] = { lowest per unit, units, lots } } },   -- weapons / armour in the bags
+           gear = { [itemId] = { ["<variant name>"] = { lowest per unit, units, lots, real price } } },   -- (real price: 0.32.0) weapons / armour in the bags
            gearIds = { [itemId] = true } },     -- the gear ids that scan looked for (no gear entry: none listed)
   -- 0.31.4: scans = { [house] = <as scan> }: the newest full scan of each OTHER auction house, 4 at most; `scan` is always the
   -- latest of all and its house is not in here. Missing when only one house was scanned.
@@ -64,6 +72,15 @@ not certain, nothing is written.
   second line says what is left, certain: of two lines in one second the certain one is the later. With more on the server than shown it is the gold of the mails shown.
 * `ts` is server time (UTC epoch seconds). Money is copper.
 * `bank` is read only while the bank window is open (0.2.0: from the purchased bank tabs). `bankAt` says when; a missing `bank` means "never seen", not "empty". A new login keeps it.
+* 0.32.0: `chars[...].bankItems` and the top-level `accountItems` (the Warband bank, one for the account) = `{ at = ts, items = { "itemId|units|flags|link", ... } }`:
+  the same bank as `bank` / `account`, piece by piece, for the page Inventory. Equal stacks are one entry. `flags` are letters, none or
+  several: `b` bound, `v` no vendor buys it, `c` conjured. `link` is the game's item link (suffix, item level, rank; it has `|` inside and is
+  the last field; empty when the client gave none; the link of a crafted piece may name its maker by the game's id). `at` is when it was read; a missing table
+  means "never seen", empty `items` an empty bank. `accountItems.none = true`: the player has bought no tab of the Warband bank. `bank`, `account`,
+  their bound counts and times stay as they were.
+* 0.32.0: in the first 2 seconds of an open bank and at a logout, a reading that misses things does not replace the known one (nor
+  `bank` / `account`) unless the bags took them, and a bank never seen is not written yet: the client sends the things after the
+  window, tab by tab, and drops them at a logout. So a bank closed within those 2 seconds may be as it was until it is opened again.
 
 ## The app's craft recipes (PriceHeadAppData, 0.24.0 reads `craftsr`)
 
@@ -136,13 +153,24 @@ PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU"
 | `vs` | vendor sale | units | copper received | 0 | 0 |
 | `vb` | vendor purchase | units | copper paid | 0 | 0 |
 | `cb` (0.27.0) | purchase by mail, cash on delivery, written when the gold has gone. A mail with different items: item 0, the names joined by a comma, units 1 | units | copper paid | 0 | 0 |
+| `mv` (0.32.0) | gold between the player's own characters, neither income nor an expense: item 0, the name is the other one's key of `chars`, or `warband` for the Warband bank | 1 | copper that came | copper that went | what the mail itself cost |
+| `po` (0.32.0) | postage: what sending any other mail cost; not to whom, not with what: item 0, no name | 1 | copper | 0 | 0 |
 | `rp` / `tx` / `tr` | repair / flight / trainer | 1 | copper paid | 0 | 0 |
 | `ae` / `ac` (0.14.0) | auction back unsold: expired / cancelled (the mail with the item) | units | 0 | 0 | when the mail was sent (estimated from its days left; an auction house mail lasts 30 days) |
 | `ap` | auction posted by the character | units | price per unit | deposit | duration in hours (then a 10th field, 0.18.0: the house) |
 | `mb` (0.25.0) | the mailbox when it closed: item 0, no name | mails shown | mails on the server (shown + waiting; over 50 the game shows 50) | gold of the player's logged sales in it | 1: that gold is certain, 0: do not use it |
 
+A `vb` may be a buyback: the same character sold that item to a vendor at that very price among its last twelve such sales (those of
+one second count together). The
+window and the app then count neither line (tests/buyback_examples.json); the log keeps both.
+
 * 0.29.0: gear, decor and the like (`PostItem`) are sold one by one, so a post of n pieces is n `ap` lines of one unit, each with its auction id (pieces that left the bags and whose id never came are one line without an id). Up to 0.28.2 it was one line with the first id, and the next post could carry the id of the second piece.
 * `ap` is written after the game confirms the post (`AUCTION_HOUSE_AUCTION_CREATED`), for posts made through any window (ours or Blizzard's): item, quantity, price and duration come from the arguments of `C_AuctionHouse.PostCommodity` / `PostItem` (for an item, the buyout per unit), the deposit from the game's own calculation. Hours are 2/8/24 on Forever and 12/24/48 on Retail. Unit price 0 means no buyout (a bid-only item auction). A post the game turns down writes nothing (a pending post is dropped after 60 s). Since 0.18.0 the line ends with a 10th field after the character: the auctioneer's side when it was posted, `Horde`, `Alliance` or `Neutral` (the neutral auction house); lines without it are older.
+* `mv` is written once the gold has really changed by that sum: a mail to or from an own character (its postage, an expense, is in the same line), cash on
+  delivery between them (then there is no `cb`), gold put into or taken from the Warband bank. An own character is one that `chars` has:
+  it has been in the game with the addon, on this account. A name that is not surely one (a bare first name in WoW Forever, a bare name of
+  another realm on Retail) and gold that did not change by that sum write no `mv`, with a note in `dbg`: that gold stays "other" (a sent mail's postage is a `po` line). Trades
+  face to face and the guild bank are not read. The two lines of one mail are of two characters and days may lie between them.
 * Two equal lines are two events (two equal mails or purchases of one second): count them, never drop one.
 * `itemId` is 0 when the game gave no id (a sale mail has the item *name* only); resolve the name yourself, and only when it belongs to exactly one item.
 * `qty` 0 means the game gave no quantity: do not guess one.

@@ -28,7 +28,7 @@ class Addon(unittest.TestCase):
         self.g.fire('MAIL_INBOX_UPDATE')
         rows = self.rows()
         self.assertEqual([(r[1], r[2], r[4], r[5], r[6], r[7]) for r in rows], [('as', '2770', '20', '8000', '400', '300'), ('ab', '2589', '50', '5000', '0', '0')])
-        self.assertEqual(rows[0][8], 'Orakh Gorehowl')                       # Forever: the character is "Name Surname"
+        self.assertEqual(rows[0][8], 'Torak Gorehowl')                       # Forever: the character is "Name Surname"
 
     def test_vendor_sale_purchase_repair_flight_and_unrelated_money(self):
         self.lua.execute('_bags = {[2770]=30}')
@@ -152,7 +152,7 @@ class Addon(unittest.TestCase):
     def test_an_unpaid_cod_mail_is_not_the_characters_property(self):
         self.lua.execute('_mail = {%s, {sender="B", subject="x", money=0, daysLeft=2, att={2589, 20}}}' % self.COD)
         self.g.fire('MAIL_SHOW')
-        mail = self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].mail') or self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].mail')
+        mail = self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].mail') or self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].mail')
         self.assertEqual(dict(mail), {2589: 20})
 
     def test_profession_and_class_trainers_are_told_apart(self):
@@ -173,28 +173,28 @@ class Addon(unittest.TestCase):
         self.lua.execute('_mail = {{sender="AH", subject="x", money=0, daysLeft=20, att={2589, 7}}}')
         self.g.fire('MAIL_SHOW')
         get = lambda path: self.lua.eval('PriceHeadDB.%s' % path)
-        self.assertEqual((get('chars["Orakh Gorehowl"].bags[2770]'), get('chars["Orakh Gorehowl"].bags.v19019'), get('chars["Orakh Gorehowl"].bank[765]'),
-                          get('chars["Orakh Gorehowl"].mail[2589]'), get('account[2447]')), (30, 1, 100, 7, 40))
+        self.assertEqual((get('chars["Torak Gorehowl"].bags[2770]'), get('chars["Torak Gorehowl"].bags.v19019'), get('chars["Torak Gorehowl"].bank[765]'),
+                          get('chars["Torak Gorehowl"].mail[2589]'), get('account[2447]')), (30, 1, 100, 7, 40))
 
 
     def test_character_records_its_faction(self):
-        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'), 'Horde')
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].faction'), 'Horde')
         self.lua.execute('function UnitFactionGroup(u) return "Alliance" end')    # a login of another side
         self.g.fire('PLAYER_LOGIN')
-        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'), 'Alliance')
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].faction'), 'Alliance')
         self.lua.execute('function UnitFactionGroup(u) return "Neutral" end')     # a Pandaren before choosing
         self.g.fire('PLAYER_LOGIN')
-        self.assertIsNone(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'))
+        self.assertIsNone(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].faction'))
 
     def test_no_faction_when_the_client_has_no_faction_function_or_says_neutral(self):
-        self.lua.execute('UnitFactionGroup = nil; PriceHeadDB.chars["Orakh Gorehowl"].faction = "Horde"')
+        self.lua.execute('UnitFactionGroup = nil; PriceHeadDB.chars["Torak Gorehowl"].faction = "Horde"')
         self.g.fire('PLAYER_LOGIN')                                               # nothing errors, the stale value goes
-        self.assertIsNone(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'))
-        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].level'), 12)
+        self.assertIsNone(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].faction'))
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].level'), 12)
         lua, g = R.boot()                                                         # a fresh state: "Neutral" on the first login
         lua.execute('function UnitFactionGroup(u) return "Neutral" end; PriceHeadDB.chars = {}')
         g.fire('PLAYER_LOGIN')
-        self.assertIsNone(lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'))
+        self.assertIsNone(lua.eval('PriceHeadDB.chars["Torak Gorehowl"].faction'))
 
     def test_file_records_its_region(self):
         self.assertEqual(self.lua.eval('PriceHeadDB.region'), 'eu')
@@ -215,7 +215,7 @@ class Addon(unittest.TestCase):
                          ' { id = 4306, n = 3, bound = true } }')
         self.g.fire('PLAYER_ENTERING_WORLD')
         self.g.run_timers()
-        me = 'PriceHeadDB.chars["Orakh Gorehowl"]'
+        me = 'PriceHeadDB.chars["Torak Gorehowl"]'
         get = lambda path: self.lua.eval(me + path)
         self.assertEqual((get('.bags[15002]'), get('.boundBags[15002]'), get('.boundBags[4306]'), get('.boundBags[2770]')),
                          (2, 1, 3, None))
@@ -229,8 +229,8 @@ class Addon(unittest.TestCase):
         self.lua.execute('_bags = {[2770]=30}')
         self.g.fire('PLAYER_ENTERING_WORLD')
         self.g.run_timers()
-        self.assertEqual(self.lua.eval('next(PriceHeadDB.chars["Orakh Gorehowl"].boundBags)'), None)
-        self.assertIsNotNone(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].boundBags'))
+        self.assertEqual(self.lua.eval('next(PriceHeadDB.chars["Torak Gorehowl"].boundBags)'), None)
+        self.assertIsNotNone(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].boundBags'))
 
     def test_the_client_vendor_price_of_items_it_sees_is_kept_with_when(self):
         self.lua.execute('_bags = {[2770]=30,[19019]=1}; _links[19019] = "|Hitem:19019::::::::60::::2:6652:1472|h"')
@@ -292,7 +292,7 @@ class Addon(unittest.TestCase):
         self.lua.execute('_bags = {}; _money = 0')                              # what the client answers during logout / reload
         self.g.fire('PLAYER_LOGOUT')
         get = lambda path: self.lua.eval('PriceHeadDB.%s' % path)
-        self.assertEqual((get('chars["Orakh Gorehowl"].bags[2770]'), get('chars["Orakh Gorehowl"].money') > 0), (30, True))
+        self.assertEqual((get('chars["Torak Gorehowl"].bags[2770]'), get('chars["Torak Gorehowl"].money') > 0), (30, True))
 
     def test_mail_without_invoice_data_yet_is_looked_at_again(self):
         self.lua.execute('_mail = {{sender="AH", subject="s", money=7600, daysLeft=29.5, invoice=nil, hide=true}}')
@@ -365,7 +365,7 @@ class Addon(unittest.TestCase):
         self.lua.execute('function GetProfessions() return 3, nil, nil, 5, 2 end '
                          'function GetProfessionInfo(i) return "n", "i", i * 10, 300, 0, 0, ({[2]=185,[3]=171,[5]=356})[i] end')
         self.g.fire('PLAYER_ENTERING_WORLD'); self.g.run_timers()
-        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"] and 1 or 0') + self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].prof[171]'), 1 + 30)
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"] and 1 or 0') + self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].prof[171]'), 1 + 30)
         self.lua.execute('function GetProfessions() return nil end')
         self.g.fire('PLAYER_LOGOUT')
         self.assertEqual(self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].prof[185]'), 20)
@@ -383,25 +383,25 @@ class Addon(unittest.TestCase):
         self.lua.execute('Enum.BankType = {Character = 0, Account = 2}; '
                          'C_Bank = {FetchPurchasedBankTabData = function(t) if t == 0 then return {{ID = 6}, {ID = 7}} end return {} end}; '
                          '_bank = {[6] = {[2840] = 200}, [7] = {[2835] = 40}}')
-        self.g.fire('BANKFRAME_OPENED')
-        self.assertEqual((self.get('chars["Orakh Gorehowl"].bank[2840]'), self.get('chars["Orakh Gorehowl"].bank[2835]')), (200, 40))
+        self.g.fire('BANKFRAME_OPENED'); self.g.run_timers()
+        self.assertEqual((self.get('chars["Torak Gorehowl"].bank[2840]'), self.get('chars["Torak Gorehowl"].bank[2835]')), (200, 40))
 
     def test_bank_survives_closing_the_window_and_a_new_login(self):
         self.lua.execute('_bank = {[6] = {[2840] = 225}}')
-        self.g.fire('BANKFRAME_OPENED')
+        self.g.fire('BANKFRAME_OPENED'); self.g.run_timers()
         self.lua.execute('_bank = {}')                       # after closing the client gives no bank answer
         self.g.fire('BANKFRAME_CLOSED')
         self.g.fire('BAG_UPDATE_DELAYED'); self.g.run_timers()
         self.g.fire('PLAYER_LOGIN')                          # /reload or a new login
         self.g.fire('PLAYER_ENTERING_WORLD'); self.g.run_timers()
-        self.assertEqual(self.get('chars["Orakh Gorehowl"].bank[2840]'), 225)
+        self.assertEqual(self.get('chars["Torak Gorehowl"].bank[2840]'), 225)
 
     def test_a_deposit_while_the_bank_is_open_is_seen(self):
         self.lua.execute('_bank = {[6] = {[2840] = 200}}')
         self.g.fire('BANKFRAME_OPENED')
         self.lua.execute('_bank = {[6] = {[2840] = 210}}')
         self.g.fire('PLAYERBANKSLOTS_CHANGED'); self.g.run_timers()
-        self.assertEqual(self.get('chars["Orakh Gorehowl"].bank[2840]'), 210)
+        self.assertEqual(self.get('chars["Torak Gorehowl"].bank[2840]'), 210)
 
     def reload(self):
         """A /reload: the addon runs again with the saved PriceHeadDB (and a fresh per-session mail cache)."""
@@ -476,7 +476,7 @@ class Addon(unittest.TestCase):
 
     def app_data(self, at_offset=0):
         self.lua.execute('_t = 2000000; PriceHeadAppData = {["v"] = 1, ["house"] = "Horde #113", ["region"] = "EU", ["at"] = %d, '
-                         '["items"] = {[2770] = {12550, 11000, 300, 3, 41.5}, [2589] = {50, 49, 12, 0}}, ["watch"] = {[2770] = true}, '
+                         '["items"] = {[2770] = {12550, 11000, 300, 3, 41.5}, [2589] = {50, 49, 12, 0}, [1] = {100, 100, 1, 0, nil, nil, 5}}, ["watch"] = {[2770] = true}, '
                          '["sold"] = {[2770] = {11900, 2000000 - 7200}}, ["bought"] = {[2589] = {45, 2000000 - 600}}}' % (2000000 - at_offset))
 
     def test_market_lowest_demand_own_trades_and_the_watch_mark(self):
@@ -493,7 +493,7 @@ class Addon(unittest.TestCase):
         self.app_data()
         got = self.lines(2770, '|cffffffff|Hitem:2770::::::1234:::::|h[Copper Ore]|h|r')
         self.assertFalse([l for l in got if l[0].startswith('PH Price')])
-        self.assertIn(('PH You sold (2 h ago)', '1g 19s'), got)                     # own trades still shown
+        self.assertFalse([l for l in got if 'You sold' in l[0]])                   # the app does not know which version was sold (owner, 28 Dec)
 
     def test_a_suffix_variant_gets_its_own_price_by_name(self):
         self.app_data()
@@ -572,7 +572,7 @@ class Addon(unittest.TestCase):
         rows = self.de_rows()
         self.assertEqual(len(rows), 1)
         ts, item, quality, level, cls, salv, mats, who = rows[0]
-        self.assertEqual((int(item), salv, mats, who), (clicked, '0', '10938:1,10940:2', 'Orakh Gorehowl'))
+        self.assertEqual((int(item), salv, mats, who), (clicked, '0', '10938:1,10940:2', 'Torak Gorehowl'))
         self.assertEqual((quality, level, cls), ('2', '20', '4') if clicked == 4243 else ('3', '30', '2'))
 
     def test_loot_before_the_success_event_and_another_spell_id_by_name(self):
@@ -689,10 +689,10 @@ class Addon(unittest.TestCase):
         self.lua.execute('PriceHeadAppData = nil; _t = 3000000; _browse = {{itemKey = {itemID = 2770, itemSuffix = 0, battlePetSpeciesID = 0}, minPrice = 12550, totalQuantity = 340}}')
         self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
         self.lua.execute('_t = 3000120')
-        self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1g 25s 50c')])
+        self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1g 25s 50c'), ('PH Sells', '340 listed')])
         self.app_data()                                                       # the app's data, older than the search
-        self.lua.execute('_t = 3000120; _browse[1].minPrice = 11000'); self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
-        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 10s'))      # what you searched is the freshest
+        self.lua.execute('_t = 3000120; _browse[1].minPrice = 13000'); self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
+        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 30s'))      # nothing is cheaper now (test_price_meaning.py)
         self.lua.execute('PriceHeadAppData["at"] = 3000120')                 # the app's data newer: its real price
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
@@ -703,7 +703,7 @@ class Addon(unittest.TestCase):
         self.g.fire('ADDON_LOADED', 'PriceHead')                             # the saved table is read again after a reload
         self.assertEqual(self.live(2770), (120, 5, 3000000))
         self.lua.execute('PriceHeadAppData = nil; _t = 3000000 + 7 * 3600')
-        self.assertEqual(self.lines(2770), [('PH Price (7 h ago)', '1s 20c')])
+        self.assertEqual(self.lines(2770), [('PH Price (7 h ago)', '1s 20c'), ('PH Sells', '5 listed')])
         self.lua.execute('_t = 3000000 + 25 * 3600')
         self.assertEqual(self.lines(2770), [])                                # older than a day: hidden
 
@@ -778,8 +778,8 @@ class Addon(unittest.TestCase):
         self.assertEqual(self.scan(2770), (120, 20, 3000000))                          # plain items as before
         self.assertIsNone(self.scan(15000))                                            # gear is not a plain price
         g = self.lua.eval('PriceHeadDB.scan.gear[15000]')
-        self.assertEqual(tuple(g['Mail Vest of the Bear'].values()), (8000, 2, 2))     # lowest, units, lots
-        self.assertEqual(tuple(g['Mail Vest of the Eagle'].values()), (5000, 1, 1))
+        self.assertEqual(tuple(g['Mail Vest of the Bear'].values()), (8000, 2, 2, 8000))     # lowest, units, lots, real price
+        self.assertEqual(tuple(g['Mail Vest of the Eagle'].values()), (5000, 1, 1, 5000))
         self.assertIsNone(self.lua.eval('PriceHeadDB.scan.gear[15001]'))              # not in the bags: skipped
         self.assertIsNone(self.lua.eval('PriceHeadDB.scan.gear[15002]'))              # bound: cannot be sold
         self.assertTrue(self.lua.eval('PriceHeadDB.scan.gearIds[15000]'))             # looked for, even with no lots
@@ -969,13 +969,28 @@ class Addon(unittest.TestCase):
     def said(self):
         return [str(self.lua.eval('_said[%d]' % (i + 1))) for i in range(int(self.lua.eval('#_said')))]
 
-    def ph(self, arg=''):
+    def ph(self, arg='status'):
         self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("%s")' % arg)
         return self.said()
 
-    def test_the_bare_command_is_the_state_in_three_lines(self):
+    def test_status_is_for_the_player(self):
+        """Owner, 25 Dec 2026: "a heap of ids, nothing is clear"."""
+        name = self.lua.eval('PriceHead.version')
+        self.assertEqual(self.ph(), ['|cff66ccffPriceHead %s|r' % name, '  No prices yet: install the addon PriceHead Data, or start the PriceHead app and /reload',
+                                     '  Auction house scan: not yet. Open the auction house', '  Recorded for Torak: 0 sales, purchases and payments', '  No errors'])
+        self.lua.execute('PriceHeadAppData = {house = "Twisting Nether", region = "eu", at = _t - 720, items = {[2770] = {}}}; '
+                         'PriceHeadDB.scan = { at = _t - 7200, items = {}, house = PriceHead.houseKey() }; PriceHeadDB.err = { { text = "secret 0x1", n = 2, last = _t - 60, version = "1" } }; '
+                         'for i = 1, 1234 do PriceHeadDB.log[i] = ("%d|vs|2589|Linen Cloth|1|7|0|0|%s"):format(_t - i, "Torak Gorehowl") end')
         said = self.ph()
-        self.assertEqual(len(said), 3)
+        self.assertEqual(said[1:], ['  Prices: Twisting Nether EU, 12 min ago', '  Auction house scan: 2 h ago',
+                                    '  Recorded for Torak: 1,234 sales, purchases and payments', '  There was an error 1 min ago. /ph debug shows it'])
+        self.lua.execute('PriceHeadDB.scan.house = "Elsewhere"; SlashCmdList["PRICEHEAD"]("scan off")')
+        self.assertIn('  Auction house scan: off. /ph scan on turns it on', self.ph())
+        self.assertIn('secret 0x1', '\n'.join(self.ph('debug')))
+
+    def test_debug_starts_with_the_state_in_three_lines(self):
+        said = self.ph('debug')
+        self.assertIn('entries', said[3])                            # then the details
         self.assertIn('Nothing new to save', said[0])
         self.assertIn('No prices yet', said[1])
         self.assertIn('full scan: ready', said[1])
@@ -985,23 +1000,24 @@ class Addon(unittest.TestCase):
         self.lua.execute('_mail = {{sender="AH", subject="s", money=7600, daysLeft=29.5, invoice={type="seller",name="Copper Ore",'
                          'player="B",bid=8000,buyout=8000,deposit=300,cut=400,count=20}}}')
         self.g.fire('MAIL_SHOW')
-        self.assertRegex(self.ph()[0], r'1 new since the last save\. /ph save writes')
+        self.assertRegex(self.ph('debug')[0], r'1 new since the last save\. /ph save writes')
 
     def test_old_app_prices_say_what_to_do(self):
-        self.lua.execute('PriceHeadAppData = {house = "Twisting Nether", region = "eu", at = _t - 3 * 3600, items = {[2770] = {}}}')
-        line = self.ph()[1]
-        self.assertIn('Twisting Nether', line)
-        self.assertIn('start the app, then /reload', line)
-        self.lua.execute('PriceHeadAppData.at = _t - 600')
-        self.assertNotIn('start the app', self.ph()[1])
+        self.lua.execute('PriceHeadAppData = {house = "Twisting Nether", region = "eu", at = _t - 3 * 3600 - 1, items = {[2770] = {}}}')
+        for word in ('status', 'debug'):
+            line = self.ph(word)[1]
+            self.assertIn('Twisting Nether', line)
+            self.assertRegex(line, r'[Ss]tart the (PriceHead )?app, then /reload')
+        self.lua.execute('PriceHeadAppData.at = _t - 3 * 3600')            # a few hours are no reason
+        for word in ('status', 'debug'):
+            self.assertNotRegex(self.ph(word)[1], '[Ss]tart the')
 
     def test_a_switch_away_from_its_default_is_named_with_the_way_back(self):
         self.ph('tooltip off')
-        said = self.ph()
-        self.assertEqual(len(said), 4)
+        said = self.ph('debug')
         self.assertIn('/ph tooltip on', said[2])
         self.ph('tooltip on')
-        self.assertEqual(len(self.ph()), 3)
+        self.assertNotIn('/ph tooltip on', '\n'.join(self.ph('debug')))
 
     def test_help_is_every_command_by_group_with_its_state(self):
         self.ph('autosync on')
@@ -1020,14 +1036,19 @@ class Addon(unittest.TestCase):
     def test_every_command_the_help_names_is_one_the_addon_answers(self):
         import re
         words = {m.group(1) for l in self.ph('help') for m in [re.search(r'/ph (\w+)', l)] if m}
-        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'tooltip', 'craft', 'why', 'status'})
+        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'loot', 'tooltip', 'craft', 'why', 'status', 'debug'})
         for w in words - {'save'}:                                  # save reloads the interface
             arg = {'autosync': 'autosync off', 'reminder': 'reminder off', 'scan': 'scan on', 'scanmsg': 'scanmsg on',
-                   'tooltip': 'tooltip on', 'craft': 'craft on', 'why': 'why 2770', 'status': 'status'}[w]
+                   'tooltip': 'tooltip on', 'loot': 'loot on', 'craft': 'craft on', 'why': 'why 2770', 'status': 'status', 'debug': 'debug'}[w]
             self.assertFalse(any('commands:' in l for l in self.ph(arg)), w)            # not the list again
 
-    def test_status_shows_the_entries(self):
-        self.assertTrue(any('entries (written to the file' in l for l in self.ph('status')))
+    def test_debug_shows_an_entry_as_it_is_in_the_file(self):
+        """25 Dec, in the game: the chat read "|rp|", "|tx|" and "|as|" of an entry as its own codes and ate them."""
+        self.lua.execute('PriceHeadDB.log[#PriceHeadDB.log + 1] = "1798145943|rp|0||1|46539|0|0|Torak"')
+        self.assertIn('  1798145943||rp||0||||1||46539||0||0||Torak', self.ph('debug'))
+
+    def test_debug_shows_the_entries(self):
+        self.assertTrue(any('entries (written to the file' in l for l in self.ph('debug')))
 
     # ------------------------------------------------------------ sync on its own (0.11.0)
     def test_closing_the_mailbox_syncs_on_its_own_at_most_every_20_min(self):
@@ -1095,7 +1116,7 @@ class Addon(unittest.TestCase):
         g = lua.globals()
         g.fire('ADDON_LOADED', 'PriceHead')
         g.fire('PLAYER_LOGIN')
-        lua.execute('PriceHeadAppData = {["at"] = 1000000, ["items"] = {[3840] = {2788, 2788, 85, 1, 12.8, -7}}}')
+        lua.execute('PriceHeadAppData = {["at"] = 1000000, ["items"] = {[3840] = {2788, 2788, 85, 1, 12.8, -7}, [1] = {1, 1, 1, 1, nil, nil, 5}}}')
         self.assertEqual(lua.eval('(function() local t = tip(); _post(t, {id = 3840, type = 0}); return t.n end)()'), 1)   # 0.15.0: Price (the 24 h change in it; no Sells without units_low)
         self.assertEqual(lua.eval('(function() local t = tip(); ShoppingTooltip1 = t; _post(t, {id = 3840, type = 0}); return t.n end)()'), 0)
 

@@ -1,21 +1,32 @@
 ## Interface: 16001, 120107, 120200
 ## Title: PriceHead
-## Notes: Auction house prices in item tooltips: what an item really sells for, how many sell a day, disenchant value and craft cost. Records your auction sales, vendor trades and costs for the PriceHead app. Never buys.
+## Notes: Auction house prices in item tooltips: what an item really sells for, how many sell a day and what it costs to craft. /ph opens your gold ledger, inventory and trades. Never buys.
 ## Author: PriceHead
-## Version: 0.31.4
+## Version: 0.32.0
 ## Category: Auction & Economy
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: PriceHeadDB
 
 Core.lua
+Options.lua
 Prices.lua
 Locale.lua
 Holdings.lua
 Gold.lua
+Book.lua
 Ledger.lua
 Save.lua
 Scan.lua
 Disenchant.lua
 Tooltip.lua
+Loot.lua
 Post.lua
 Slash.lua
+UI/Locale.lua
+UI/Kit.lua
+UI/Window.lua
+UI/ListPage.lua
+UI/GoldPage.lua
+UI/InventoryPage.lua
+UI/TradesPage.lua
+UI/SettingsPage.lua

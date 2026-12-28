@@ -2,7 +2,7 @@
 Not a replacement for the game: it checks the logic of the addon (mail invoices, vendor diffs, expenses, dedupe)."""
 import sys
 from pathlib import Path
-from lupa import LuaRuntime
+from lupa.lua51 import LuaRuntime          # the game's version of Lua
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,12 +28,13 @@ _timers = {}
 function GetServerTime() return _t end
 function GetTime() return _t end
 function date(how, t) return os.date(how, math.floor(t)) end      -- a global in the game, in the computer's own time zone
-function UnitFullName() return "Orakh", "Gorehowl" end
+time = os.time                                                    -- the same: a calendar date to a moment, or the present
+function UnitFullName() return "Torak", "Gorehowl" end
 _npc = "Horde"      -- the auctioneer's side (UnitFactionGroup("npc")); nil = a neutral auction house
 function UnitFactionGroup(unit) if unit == "npc" then return _npc, _npc end return "Horde", "Horde" end
 _region = 3         -- GetCurrentRegion(): 1 us, 2 kr, 3 eu, 4 tw, 5 cn
 function GetCurrentRegion() return _region end
-function UnitName() return "Orakh" end
+function UnitName() return "Torak" end
 function GetNormalizedRealmName() return "Realm" end
 function UnitLevel() return 12 end
 function UnitClass() return "Warrior", "WARRIOR" end
@@ -63,7 +64,7 @@ C_Container = {
     if _slots[bag] then
       local s = _slots[bag][slot]
       return s and { itemID = s.id, stackCount = s.n or 1, hyperlink = s.link or _links[s.id], isBound = s.bound or false,
-                     quality = s.q or 1 }
+                     hasNoValue = s.worthless or false, quality = s.q or 1 }
     end
     local src = bag == 0 and _bags or _bank[bag]
     local i = 0
@@ -79,7 +80,7 @@ function GetInboxInvoiceInfo(i)
   return v.type, v.name, v.player, v.bid, v.buyout, v.deposit, v.cut, 0, 0, 0, v.count
 end
 function GetInboxItemLink(i, n) return _mail[i].link end
-Enum = { BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5, CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, AccountBankTab_1 = 12, Keyring = -2 } }
+Enum = { BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5, CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, AccountBankTab_1 = 12, Keyring = -2 }, BankType = { Character = 0, Guild = 1, Account = 2 } }
 _bank = {}          -- bagId -> {itemId -> count} while the bank is open
 _links = {}
 function GetInboxItem(i, j) local m = _mail[i]; local a = m.atts and m.atts[j] or (j == 1 and m.att) or nil; if a then return "n", a[1], "t", a[2] end end
@@ -87,6 +88,11 @@ function TakeInboxItem(i, j) end   -- the server answers later: setmoney / MAIL_
 function AutoLootMailItem(i) end
 function TakeInboxMoney(i) end
 function DeleteInboxItem(i) end
+_letter = 0         -- the gold in the mail being written
+function SetSendMailMoney(copper) _letter = copper end
+function GetSendMailMoney() return _letter end
+function SendMail(to, subject, body) end   -- answered by the test: setmoney, MAIL_SEND_SUCCESS, MAIL_FAILED
+C_Bank = { DepositMoney = function(bank, copper) end, WithdrawMoney = function(bank, copper) end }
 function GetRepairAllCost() return _repair or 0, true end      -- tests set _repair
 function RepairAllItems() end
 function BuyMerchantItem() end
@@ -97,7 +103,6 @@ _reloads, _combat, _instance = 0, false, false
 function ReloadUI() _reloads = _reloads + 1 end
 function InCombatLockdown() return _combat end
 function IsInInstance() return _instance, _instance and "party" or "none" end
-UIParent = {}
 -- A widget remembers what the screen tests read: text (every text ever set is also in _texts), shown, enabled, focus,
 -- highlight lock, text and vertex colour, its scripts (in _h; OnEvent of the addon frame goes to _scripts) and its
 -- parent. Show/Hide run OnShow/OnHide when the state changes. Any other method does nothing.
@@ -142,7 +147,7 @@ function M.Enable(self) self._enabled = true end
 function M.Disable(self) self._enabled = false end
 function M.SetEnabled(self, b) self._enabled = b and true or false end
 function M.IsEnabled(self) return self._enabled end
-function M.SetScript(self, name, fn) if name == "OnEvent" then _scripts[name] = fn else self._h[name] = fn end end
+function M.SetScript(self, name, fn) if name == "OnEvent" and self._kind ~= "EditBox" then _scripts[name] = fn else self._h[name] = fn end end
 function M.GetScript(self, name) return self._h[name] end
 function M.HookScript(self, name, fn)
   local old = self._h[name]
@@ -163,12 +168,14 @@ function M.SetTexture(self, t) self._tex = t end
 function M.GetAlpha(self) return self._alpha or 1 end
 function M.SetPoint(self, ...) self._points = self._points or {}; self._points[#self._points + 1] = { ... } end
 function M.ClearAllPoints(self) self._points = {} end
+function M.GetStringHeight(self) return self._font and rawget(self._font, "_size0") or 14 end
 function M.HasFocus(self) return self._focus or false end
 _focused = nil      -- one edit box has the keyboard at a time, as in the game: focusing one takes it from the other
 function M.SetFocus(self)
   if _focused and _focused ~= self and _focused._focus then _focused:ClearFocus() end
   self._focus = true
   _focused = self
+  if self._h.OnEditFocusGained then self._h.OnEditFocusGained(self) end
 end
 function M.ClearFocus(self)
   local had = self._focus
@@ -190,6 +197,12 @@ local function sized(self, w, h)
 end
 function M.SetSize(self, w, h) sized(self, w, h) end
 function M.SetWidth(self, w) sized(self, w, self._height) end
+function M.IsMouseOver(self) return self._over or false end          -- tests set it
+function M.GetEffectiveScale(self) return 1 end
+function M.GetTop(self) return self._top or 0 end
+_mouse = { 0, 0 }
+function GetCursorPosition() return _mouse[1], _mouse[2] end
+ChatFontNormal, GameTooltipText, GameTooltipHeaderText = widget("Font"), widget("Font"), widget("Font")
 function M.SetHeight(self, h) sized(self, self._width, h) end
 function M.GetWidth(self) return self._width or 0 end
 function M.GetHeight(self) return self._height or 0 end
@@ -252,7 +265,38 @@ function M.SetValue(self, v)
   self._value = v
   if was ~= v and self._h.OnValueChanged then self._h.OnValueChanged(self, v) end
 end
-function CreateFrame(kind, name, parent, template) return widget(kind, parent, template) end
+-- what the UI kit needs: scale, layers over each other, sliced textures, a scroll frame and fonts of its own
+function M.GetSize(self) return self:GetWidth(), self:GetHeight() end
+function M.SetScale(self, s) self._scale = s end
+function M.GetScale(self) return self._scale or 1 end
+function M.GetCenter(self) return self._cx, self._cy end              -- tests set where a dragged window was left
+function M.SetFrameLevel(self, n) self._level = n end
+function M.GetFrameLevel(self) return self._level or 1 end
+function M.SetTextureSliceMargins(self, ...) self._slice = { ... } end
+function M.ClearTextureSlice(self) self._slice = nil end
+function M.SetScrollChild(self, c) self._child = c end
+function M.SetVerticalScroll(self, y) self._scrolled = y end
+function M.GetVerticalScroll(self) return self._scrolled or 0 end
+_locale = "enUS"
+function GetLocale() return _locale end
+local function newfont(name, members)
+  local f = widget("Font")
+  f._members = members
+  if name then _G[name] = f end                                       -- as in the game: a font's name is global
+  return f
+end
+function CreateFontFamily(name, members) return newfont(name, members) end
+function CreateFont(name) return newfont(name) end
+function M.SetFont(self, file, size, flags) self._file, self._size = file, size end
+function M.GetFont(self) return self._file, self._size, "" end
+function CreateFrame(kind, name, parent, template)
+  local w = widget(kind, parent, template)
+  if name then _G[name] = w end
+  return w
+end
+UIParent = widget("Frame")
+UISpecialFrames = {}
+UIParent._width, UIParent._height, UIParent._cx, UIParent._cy = 1366, 768, 683, 384
 -- a click, a key or a typed text the way the game delivers them to a widget's scripts
 function click(w, ...) assert(w._enabled, "the widget is disabled"); return w._h.OnClick(w, ...) end
 function type_in(box, text) M.SetFocus(box); box._text = text; if box._h.OnTextChanged then box._h.OnTextChanged(box, true) end end
@@ -360,14 +404,15 @@ function ah_ready() _ah.ready = true; fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY
 function setmoney(m) _money = m; fire("PLAYER_MONEY"); run_timers() end
 '''
 
-UI_KIT = ('UI/Locale.lua', 'UI/Kit.lua', 'UI/KitPreview.lua')        # kept in the repository, not in the addon (0.29.0)
+UI_KIT = ('UI/Locale.lua', 'UI/Kit.lua', 'UI/KitPreview.lua')        # the preview is never in the addon
 
 
 def load_kit(lua, ns):
     """The UI kit on top of a loaded addon, as its files would load at the end of the .toc."""
     run = lua.eval('function(src, name, ns) return assert((loadstring or load)(src, "@" .. name))("PriceHead", ns) end')
     for name in UI_KIT:
-        run((Path(__file__).resolve().parents[1] / name).read_text(encoding='utf-8'), name, ns)
+        if name not in SOURCES:                                       # once in the .toc, load_addon has run it
+            run((Path(__file__).resolve().parents[1] / name).read_text(encoding='utf-8'), name, ns)
 
 
 def load_addon(lua):

@@ -34,7 +34,7 @@
 -- 0.13.0: PriceHeadDB.de, every Disenchant you cast with what came out and whether the Arcane Salvager buff was on (the
 -- app checks its chances against your results); the disenchant value in tooltips from the app's data.
 -- 0.14.2: the addon is split into modules, one file per job, listed in PriceHead.toc in the order they load:
---   Core (the shared helpers, the one event frame and ns.On), Holdings (bags, bank, mail items, professions), Gold (each day's gold), Ledger (auction
+--   Core (the shared helpers, the one event frame and ns.On), Holdings (bags, bank, mail items, professions), Gold (each day's gold), Book (the sums of a period), Ledger (auction
 --   mail, vendors, repairs, flights, trainers), Save (the save button and the sync), Scan (the live prices and the full
 --   scan of the auction house), Disenchant, Tooltip (the item lines and the profession window), Slash (/ph).
 --   Every file starts "local _, ns = ..." (the game gives each file the addon's name and ONE table shared by all of them).
@@ -43,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.31.4"
+local VERSION = "0.32.0"
 PriceHeadDB = PriceHeadDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -64,13 +64,28 @@ end
 local function now() return (GetServerTime and GetServerTime()) or time() end
 ns.now = now
 
+-- nil while the game has not given the whole name: "Torak" alone would be another character beside "Torak Gorehowl"
 local function charKey()
-  local name, realm = UnitFullName("player")
-  name = name or UnitName("player") or "?"
-  if WOW_PROJECT_ID == 18 then                       -- Forever: the second value is the surname
-    return (realm and realm ~= "") and (name .. " " .. realm) or name
-  end
-  return name .. "-" .. (GetNormalizedRealmName() or realm or "")
+  local function given(s) return type(s) == "string" and s ~= "" and s ~= UNKNOWNOBJECT and s or nil end
+  local name, second = UnitFullName("player")
+  name = given(name) or given(UnitName("player"))
+  if WOW_PROJECT_ID == 18 then second = given(second)                          -- Forever: the second value is the surname
+  else second = given(GetNormalizedRealmName()) or given(second) end
+  return name and second and name .. (WOW_PROJECT_ID == 18 and " " or "-") .. second or nil
+end
+
+-- 0.32.0: what is written with the character's name waits for the whole name (fn runs at once when it is known, as nearly
+-- always). A name that never comes leaves nothing in the file. `last`: a new look at the
+-- bags or the mail: after all the lines, and not at a logout, when the game answers with only a part.
+local waiting, lasts = {}, {}
+function ns.Named(fn, last)
+  if char ~= "?" then return fn() end
+  local list = last and lasts or waiting
+  list[#list + 1] = fn
+end
+-- for the screen only: the first name, also before the whole one is known
+function ns.firstName()
+  return (char ~= "?" and char or UnitName("player") or ""):match("^[^%s-]+") or ""
 end
 
 local function clean(s)
@@ -84,7 +99,7 @@ local function trim()
   if #log <= MAX_LOG then return end
   local keep, from = {}, #log - MAX_LOG + 1000
   for i = from, #log do keep[#keep + 1] = log[i] end
-  DB.log = keep
+  DB.log, DB.logFrom = keep, tonumber((keep[1]:match("^%d+")))      -- 0.32.0: before it there is gold but no trades
 end
 
 local newN = 0                 -- entries logged since the game last wrote the file (this session)
@@ -97,12 +112,15 @@ end
 -- `where` (0.18.0, `ap` only): the auction house the line happened at, "Horde", "Alliance" or "Neutral", as a 10th field;
 -- `auction` (0.20.0, `ap` only): the auction id the game gave the post, an 11th field after `where`
 local function append(kind, itemId, name, qty, a, b, c, where, auction)
-  local log = DB.log
   local f = { now(), kind, itemId or 0, clean(name), qty or 0, math.floor(a or 0), math.floor(b or 0), math.floor(c or 0), char }
   if where then f[#f + 1] = clean(where) end
   if where and type(auction) == "number" and auction > 0 then f[#f + 1] = math.floor(auction) end
-  log[#log + 1] = table.concat(f, "|")
-  if #log > MAX_LOG + 1000 then trim() end
+  ns.Named(function()
+    f[9] = char
+    local log = DB.log
+    log[#log + 1] = table.concat(f, "|")
+    if #log > MAX_LOG + 1000 then trim() end
+  end)
 end
 local function Log(...)
   ns.Noted()
@@ -249,7 +267,7 @@ local function noteError(err)
   end
   if told[text] or toldN >= SAY_ERRORS then return end
   told[text], toldN = true, toldN + 1
-  print("|cffff8844PriceHead|r: " .. text .. " (shown once; /ph status has the last one)")
+  print("|cffff8844PriceHead|r: " .. text .. " (shown once; /ph debug has the last one)")
 end
 local function safe(fn, ...)
   local ok, err = pcall(fn, ...)
@@ -356,10 +374,7 @@ local function noteRules(early)
 end
 ns.On("AUCTION_HOUSE_SHOW", function() safe(noteRules) end)
 
-ns.On("PLAYER_LOGIN", function()
-  if C_Timer then C_Timer.After(5, function() safe(noteRules) end) end
-  if C_Timer then C_Timer.After(5, RecheckSells) else RecheckSells() end
-  char = charKey()
+local function enter()
   local level = UnitLevel("player")
   -- update the character, never replace it: bank and mail are only read when opened and must survive a new login
   local me = DB.chars[char] or {}
@@ -369,7 +384,33 @@ ns.On("PLAYER_LOGIN", function()
   local faction = UnitFactionGroup and UnitFactionGroup("player")
   me.faction = (faction == "Horde" or faction == "Alliance") and faction or nil
   safe(noteRules, true)
+end
+
+local function learnName(leaving)
+  if char ~= "?" then return end
+  char = charKey() or "?"
+  if char == "?" then return end
+  local first, last = waiting, lasts
+  waiting, lasts = {}, {}
+  for _, fn in ipairs(first) do safe(fn) end
+  if leaving then return end
+  for _, fn in ipairs(last) do safe(fn) end
+end
+local function askName()
+  learnName()
+  if char == "?" and C_Timer then C_Timer.After(1, askName) end
+end
+
+ns.On("PLAYER_LOGIN", function()
+  if C_Timer then C_Timer.After(5, function() safe(noteRules) end) end
+  if C_Timer then C_Timer.After(5, RecheckSells) else RecheckSells() end
+  char = "?"
+  ns.Named(enter)
+  askName()
+  if char == "?" then Dbg("the game has not given the whole name yet") end
   -- 0.23.0: the file's region; absent when the game does not say or the number is unknown (an old file gains it here)
   local regions = { [1] = "us", [2] = "kr", [3] = "eu", [4] = "tw", [5] = "cn" }
   DB.region = GetCurrentRegion and regions[GetCurrentRegion()] or nil
 end)
+ns.On("PLAYER_ENTERING_WORLD", function() learnName() end)
+ns.On("PLAYER_LOGOUT", function() learnName(true) end)                      -- the last chance: before the modules write what they hold

@@ -317,9 +317,8 @@ local function ReadReplicate()
     if ns.InventoryPage then ns.InventoryPage.changed() end
     ns.safe(ns.CraftLine.update)                                      -- an open profession window: the new prices
     if ns.Options.get("scanmsg") then
-      local items = 0
-      for _ in pairs(SCAN) do items = items + 1 end
-      print(string.format("|cff66ccffPriceHead|r: |cff40ff40scan done, you can close the auction house|r (%d items).", items))
+      print(string.format("|cff66ccffPriceHead|r: |cff40ff40scan done (%s %s), you can close the auction house|r.",
+            ns.Kit.count(n), n == 1 and "lot" or "lots"))
     end
   end
   step()

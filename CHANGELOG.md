@@ -6,6 +6,12 @@ What changed for players in each version, newest first.
 Added, Changed, Fixed, Update notes. One change is one short line, about what the player sees. No file or function names.
 The short text for the CurseForge file is docs/releases/<version>.md. -->
 
+## Unreleased
+
+### Changed
+
+- The line after a scan says how many lots were read: "scan done (35,923 lots), you can close the auction house."
+
 ## 0.32.0 – 2026-12-28
 
 ### Added

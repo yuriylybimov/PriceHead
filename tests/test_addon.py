@@ -785,7 +785,7 @@ class Addon(unittest.TestCase):
         self.assertTrue(self.lua.eval('PriceHeadDB.scan.gearIds[15000]'))             # looked for, even with no lots
         self.assertIsNone(self.lua.eval('PriceHeadDB.scan.gearIds[15001]'))
         said = self.lua.eval('_said[#_said]')
-        self.assertIn('(1 items)', said)
+        self.assertIn('(%d lots)' % self.lua.eval('C_AuctionHouse.GetNumReplicateItems()'), said)   # every lot, gear too
 
     def test_a_big_scan_is_spread_over_frames_and_waits_out_combat(self):
         self.lua.execute(self.REPL)
@@ -814,7 +814,7 @@ class Addon(unittest.TestCase):
         self.drain()
         self.assertEqual(len([x for x in self.lua.eval('_said').values() if 'scan' in x]), 2)       # 0.29.0: one line at once, one when done
         said = self.lua.eval('_said[#_said]')
-        self.assertIn('scan done, you can close the auction house|r (1 items)', said)
+        self.assertIn('|cff40ff40scan done (4,500 lots), you can close the auction house|r.', said)
         # 0.11.5: closing the window while the game still holds the list: the read goes on and is saved
         self.lua.execute('_t = 3005000; for i = 1, 4500 do _repl[i] = {2589, 1, 50} end; PriceHeadDB.ownScanAt = 0')
         self.g.fire('AUCTION_HOUSE_CLOSED')
@@ -834,6 +834,14 @@ class Addon(unittest.TestCase):
         self.assertIsNone(self.scan(2840))
         self.assertEqual(self.scan(2589), (50, 4500, 3005000))
         self.assertIn('went away before the scan was read', self.lua.eval('_said[#_said]'))
+
+    def test_the_line_of_a_scan_with_one_lot_says_lot(self):
+        self.lua.execute(self.REPL)
+        self.lua.execute('_t = 3000000; _repl = {{2770, 5, 500}}')
+        self.g.fire('AUCTION_HOUSE_SHOW')
+        self.g.fire('REPLICATE_ITEM_LIST_UPDATE')
+        self.drain()
+        self.assertIn('scan done (1 lot), you can close', self.lua.eval('_said[#_said]'))
 
     def test_in_the_game_a_frame_reads_as_many_lots_as_fit_in_its_time(self):
         # 0.11.5: with debugprofilestop (the game's clock in ms) the read is bound by time, not by 1000 lots

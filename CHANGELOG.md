@@ -12,6 +12,10 @@ The short text for the CurseForge file is docs/releases/<version>.md. -->
 
 - The line after a scan says how many lots were read: "scan done (35,923 lots), you can close the auction house."
 
+### Fixed
+
+- Item tooltips no longer flicker while the auction house is being scanned.
+
 ## 0.32.0 – 2026-12-28
 
 ### Added

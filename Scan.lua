@@ -178,7 +178,7 @@ local scanState, scanOpenAt, scanHouse = nil, 0, nil                 -- nil, "wa
 -- with the data and then thousands of times while it loads item info: only the first one after opening is read (0.11.0
 -- started over on every one of them and stalled the game). The list is shared: if another addon asked first, its
 -- answer is read the same way. 1000 lots a frame, flat arrays, weapons and armour left out (their suffix variants would
--- need an item link each), paused in combat. /ph scan off switches it off.
+-- need an item link each), paused in combat and while an item's tooltip is shown. /ph scan off switches it off.
 -- 8c: except the weapon and armour ids in the bags (a set made when the read starts, a handful of ids): their lots get
 -- one GetReplicateItemLink each and are kept per variant name in PriceHeadDB.scan.gear, for the tooltip's prices.
 local SCAN_BATCH = 1000
@@ -199,6 +199,13 @@ local function gearItem(itemId)
   return c == 2 or c == 4
 end
 local function busy() return InCombatLockdown and InCombatLockdown() end
+-- 0.32.1: is an item's tooltip on the screen. Reading a lot makes the game load its item; thousands of them push the item under
+-- the mouse out of the game's cache, and its tooltip flickered between whole and "Retrieving item information" until the read
+-- was over. By the tooltip's type: the link of GetItem() may be nil while the item loads
+local function itemTip()
+  local tt = GameTooltip
+  return tt and tt.IsTooltipType and tt:IsShown() and tt:IsTooltipType(Enum.TooltipDataType.Item)
+end
 -- the weapon and armour ids in the bags that could be sold (not bound, not grey): only their lots get a link
 local function bagGear()
   local out = {}
@@ -252,6 +259,7 @@ local function ReadReplicate()
     -- only a list that is gone or shrank cuts it, and a cut scan is never saved
     if ns.host ~= "ah" and (AH.GetNumReplicateItems() or 0) ~= n then cut() return end
     if busy() then C_Timer.After(1, step) return end                -- never during combat
+    if itemTip() then C_Timer.After(0.2, step) return end           -- nor under an item's tooltip
     -- 0.11.5: as many lots as fit in SCAN_MS of this frame (AuctionDB's whole read takes about a second)
     local stop = clock and (clock() + SCAN_MS) or nil
     local last = stop and (n - 1) or (math.min(n, i + SCAN_BATCH) - 1)

@@ -801,6 +801,53 @@ class Addon(unittest.TestCase):
         self.drain()
         self.assertEqual(self.scan(2770), (101, 4500, 3000000))
 
+    # 0.32.1: GameTooltip as the client answers for it: its type comes from the tooltip's data, there also while the item is loading;
+    # the link of GetItem() may be nil then. _infos counts the lots read
+    TIP = ('; Enum.TooltipDataType = { Item = 0, Spell = 1, Unit = 2 }; _tip = {}; _infos = 0; '
+           'GameTooltip = { IsShown = function() return _tip.shown or false end, GetItem = function() return nil, _tip.link end, '
+           '  IsTooltipType = function(_, kind) return _tip.kind == kind end }; '
+           'local g = C_AuctionHouse.GetReplicateItemInfo; '
+           'C_AuctionHouse.GetReplicateItemInfo = function(i) _infos = _infos + 1; return g(i) end; '
+           '_t = 3000000; for i = 1, 4500 do _repl[i] = {2770, 1, 100 + i} end')
+
+    def test_an_item_tooltip_holds_the_scan_until_it_hides(self):
+        # a player's video, Forever: reading the lots pushed the item under the mouse out of the game's cache, its tooltip flickered
+        for what, link in (('loaded', '"|Hitem:2589|h[Linen Cloth]|h"'), ('still loading, no link', 'nil')):
+            with self.subTest(what):
+                self.setUp()
+                self.lua.execute(self.REPL + self.TIP + '; _tip = { shown = true, kind = 0, link = %s }' % link)
+                self.g.fire('AUCTION_HOUSE_SHOW')
+                self.g.fire('REPLICATE_ITEM_LIST_UPDATE')
+                for _ in range(30):
+                    self.g.run_timers()
+                self.assertEqual(self.lua.eval('_infos'), 0)
+                self.lua.execute('_tip.shown = false')
+                self.drain()
+                self.assertEqual(self.lua.eval('_infos'), 4500)
+                self.assertEqual(self.scan(2770), (101, 4500, 3000000))
+
+    def test_only_an_item_tooltip_holds_the_scan(self):
+        for what, tip in (('an NPC', '_tip = { shown = true, kind = 2 }'),
+                          ('a client that cannot say the type', '_tip = { shown = true, kind = 0 }; GameTooltip.IsTooltipType = nil')):
+            with self.subTest(what):
+                self.setUp()
+                self.lua.execute(self.REPL + self.TIP + '; ' + tip)
+                self.replicate()
+                self.assertEqual(self.scan(2770), (101, 4500, 3000000))
+
+    def test_a_list_that_goes_away_under_an_item_tooltip_cuts_the_scan(self):
+        self.lua.execute(self.REPL + self.TIP)
+        self.g.fire('AUCTION_HOUSE_SHOW')
+        self.g.fire('REPLICATE_ITEM_LIST_UPDATE')                       # the first 1000, then the mouse comes to an item
+        self.lua.execute('_tip = { shown = true, kind = 0 }')
+        self.g.run_timers()
+        self.assertEqual(self.lua.eval('_infos'), 1000)
+        self.g.fire('AUCTION_HOUSE_CLOSED')
+        self.lua.execute('_repl = {}')
+        self.g.run_timers()                                             # the tooltip is still there
+        self.assertIn('went away before the scan was read (22%)', self.lua.eval('table.concat(_said, "\\n")'))
+        self.assertIsNone(self.scan(2770))
+
     def test_a_line_when_done_and_a_closed_auction_house_cuts_nothing_into_the_saved_scan(self):
         # 0.11.4
         self.lua.execute(self.REPL)

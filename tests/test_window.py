@@ -335,6 +335,16 @@ class Window(Base):
         self.assertEqual([t for t in texts if t in ('Gold Ledger', 'Inventory', 'Trades & Expenses', 'Settings')][:4],
                          ['Gold Ledger', 'Inventory', 'Trades & Expenses', 'Settings'])
 
+    def test_without_other_prices_the_header_speaks_of_the_own_scan(self):
+        """The rows were priced by the scan under "No prices yet"."""
+        for ago, text in ((600, 'Prices 10 min ago'), (15 * 86400, 'No prices yet')):
+            with self.subTest(ago):
+                self.setUp()
+                self.do('PriceHeadDB.scan = { at = _t - %d, items = { [2770] = { 307, 1000, _t - %d, 319 } }, gear = {}, gearIds = {}, '
+                        'faction = "Horde", house = "Horde", char = ns.char() }; fire("ADDON_LOADED", "PriceHead")' % (ago, ago))
+                self.ph()
+                self.assertIn(text, self.texts())
+
     def test_the_surname_is_shortened_when_the_header_has_no_room(self):
         """A letter at a time, never the first name or the side; the title of the chart stays short."""
         self.do('UnitFullName = function() return "Mirel", "%s" end; fire("PLAYER_LOGIN")' % ('Ä' * 60))

@@ -131,6 +131,18 @@ class OneMeaning(unittest.TestCase):
                 'gearIds = {}, faction = "Horde", char = ns.char() }; fire("ADDON_LOADED", "PriceHead")')
         self.assertEqual(self.price(), (360, '10 min ago'))
 
+    def test_a_scan_is_a_price_for_two_weeks(self):
+        """Like PriceHead Data (Prices.lua, TOO_OLD): a scan of four months ago still priced the loot and the crafts."""
+        for days, want in ((13, 319), (15, None)):
+            self.scan(ago=days * 86400)
+            self.assertEqual(self.lua.eval('ns.Tooltip.priceOf(2770)'), want)
+            self.assertEqual(self.lua.eval('#PriceHead.tooltipLines(2770) > 0'), want is not None)      # nor "Not seen on the AH"
+
+    def test_an_old_scan_still_beats_an_older_price_of_the_app(self):
+        self.app(price=100, ago=60 * 86400)
+        self.scan(ago=20 * 86400)
+        self.assertEqual(self.lua.eval('ns.Tooltip.priceOf(2770)'), 319)
+
     def test_a_search_older_than_a_day_is_left_out(self):
         self.app(ago=3 * 86400)
         self.search()

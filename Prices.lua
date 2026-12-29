@@ -233,6 +233,15 @@ local function age()
   return (s == "old" or now() - house.at > DATA_OLD) and "old" or "ok", house.at
 end
 
+-- For the window's header (0.32.1): the same, and where no such prices are shown the player's own scan, which then prices the items
+local function shown()
+  local s, at = age()
+  if at and ns.appData().items then return s, at end
+  local scan = ns.Scan.last()
+  if not scan or now() - scan > TOO_OLD then return s, at end
+  return now() - scan > APP_OLD and "old" or "ok", scan
+end
+
 -- 0.32.0 (owner, 28 Dec 2026): does this data know of any sale a day, and of any units on sale? A house whose sales are not
 -- counted yet (Forever in the US) has none, and no screen promises them. The lines of PriceHead Data are searched as text: its items
 -- are cut out one at a time. Asked once of the same prices.
@@ -257,4 +266,4 @@ local function has(A, what)
   return t[what]
 end
 
-ns.Prices = { has = has, age = age, recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, last = last, pet = pet, levelOf = levelOf }
+ns.Prices = { TOO_OLD = TOO_OLD, has = has, age = age, shown = shown, recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, last = last, pet = pet, levelOf = levelOf }

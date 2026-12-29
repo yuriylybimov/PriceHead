@@ -7,6 +7,8 @@ import run_tracker as R
 BAG = 'fire("BAG_UPDATE_DELAYED")'
 PAY = '_money = _money - %d; fire("PLAYER_MONEY"); _t = _t + 0.6; run_timers()'        # the look 0.6 s after the gold moved
 SELL = '_bags[2589] = nil; setmoney(_money + 500)'
+CLOSED = 'fire("MERCHANT_CLOSED"); fire("MERCHANT_CLOSED")'                              # both games say it twice (the owner's log, 29 Dec)
+GOLD = '_money = _money + %d; fire("PLAYER_MONEY")'                                       # and the look 0.6 s later is still to come
 
 
 class Vendor(unittest.TestCase):
@@ -93,6 +95,37 @@ class Vendor(unittest.TestCase):
     def test_the_gold_of_the_last_sale_may_come_after_the_window_closed(self):
         self.assertEqual(self.visit('_bags[2589] = nil', 'fire("MERCHANT_CLOSED")', 'setmoney(_money + 500)', close=False), [('vs', '2589', '500')])
         self.assertEqual(self.visit('_bags[2589] = nil', 'fire("MERCHANT_CLOSED")', '_t = _t + 5; setmoney(_money + 500)', close=False), [])
+
+    def test_a_window_closed_before_the_game_answered(self):
+        """The sale, the purchase and the repair of the last click were lost: the item and the gold both come after the close (0.32.1)."""
+        gone, paid = '_bags[2589] = nil; ' + BAG, 'setmoney(_money + 500)'
+        for name, steps, lines in (
+                ('item, gold', (CLOSED, gone, paid), [('vs', '2589', '500')]),
+                ('gold, item', (CLOSED, paid, gone), [('vs', '2589', '500')]),
+                ('a purchase', (CLOSED, '_bags[4306] = 5; ' + BAG, 'setmoney(_money - 700)'), [('vb', '4306', '700')]),
+                ('the repair is paid first', ('_repair = 3000; RepairAllItems()', '_bags[2589] = nil', CLOSED, 'setmoney(_money - 3000)', paid),
+                 [('rp', '0', '3000'), ('vs', '2589', '500')]),
+                ('the mailbox opens before the look', ('_bags[2589] = nil', CLOSED, GOLD % 500, 'fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 17)'),
+                 [('vs', '2589', '500')]),
+                ('gold in two parts', ('_bags[2589] = nil', CLOSED, GOLD % 300, GOLD % 200, '_t = _t + 0.6; run_timers()'), [('vs', '2589', '500')])):
+            with self.subTest(name):
+                self.assertEqual(self.visit(*steps, close=False), lines)
+
+    def test_what_happens_after_the_vendor_is_no_trade_with_him(self):
+        """Something bought for a currency or eaten there waits for gold that never comes. The gold of a mail, a quest or an
+        auction much later, with any change of the bags, was then written as a sale or a purchase."""
+        eaten, gone = '_bags[2770] = 19', '_bags[2589] = nil; ' + BAG
+        for name, steps in (
+                ('gold much later', (eaten, CLOSED, '_t = _t + 600', gone, 'setmoney(_money + 90000)')),
+                ('paid much later', (eaten, CLOSED, '_t = _t + 600; _bags[2589] = 23; ' + BAG, 'setmoney(_money - 700)')),
+                ('a quest handed in at once', (CLOSED, 'fire("QUEST_COMPLETE")', gone, 'setmoney(_money + 90000)')),
+                ('another window at once', (CLOSED, 'fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 4)', gone, 'setmoney(_money + 90000)'))):
+            with self.subTest(name):
+                self.assertEqual(self.visit(*steps, close=False), [])
+
+    def test_the_next_vendor_does_not_take_the_gold_of_the_last_one(self):
+        got = self.visit('_bags[2589] = nil', CLOSED, GOLD % 500, 'fire("MERCHANT_SHOW")', '_bags[2770] = nil; ' + GOLD % 300, BAG)
+        self.assertEqual(got, [('vs', '2589', '500'), ('vs', '2770', '300')])
 
     def test_an_item_that_left_without_gold_is_not_added_to_a_later_sale(self):
         got = self.visit('_bags[2770] = nil', BAG, '_t = _t + 5', BAG, SELL, BAG)            # used up or thrown away

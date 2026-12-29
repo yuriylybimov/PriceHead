@@ -326,6 +326,30 @@ class Addon(unittest.TestCase):
         t = self.lua.eval('_t')
         self.assertEqual(rows, [('ae', '2589', 'Linen Cloth', '5', '0', t - 43200), ('ac', '2770', 'Copper Ore', '20', '0', t)])
 
+    def test_a_cancelled_auction_is_known_where_its_subject_ends_with_a_dot(self):
+        # the client's own texts in French and Russian: the only two languages with something after the item
+        for text, name in (('Vente annulée : %s.', 'Minerai de cuivre'), ('Аукцион отменен: %s.', 'Медная руда')):
+            with self.subTest(text):
+                self.setUp()
+                self.lua.execute('AUCTION_REMOVED_MAIL_SUBJECT = "%s"; _mail = {{sender="AH", subject="%s", money=0, daysLeft=30, att={2770, 20}}}'
+                                 % (text, text % (name + ' (25)')))
+                self.g.fire('MAIL_SHOW')
+                self.assertEqual([(r[1], r[2], r[3], r[4]) for r in self.rows()], [('ac', '2770', name + ' (25)', '25')])
+
+    def test_a_letter_of_another_player_stays_unread(self):
+        # GetInboxText marks a mail as read; a mail of the game itself cannot be replied to (canReply, the 12th value of the
+        # header) and is not one that came back (wasReturned, the 10th)
+        self.lua.execute('_mail = {{sender="Friend", subject="hello", money=0, daysLeft=30, reply=true}, '
+                         '{sender="AH", subject="a text we do not know", money=0, daysLeft=30}, '
+                         '{sender="AH", subject="Auction won: Linen Cloth", money=0, daysLeft=30, reply=true}, '
+                         '{sender="Friend", subject="Returned: hello", money=0, daysLeft=30, back=true}}; _read = {}; '
+                         'local head, text = GetInboxHeaderInfo, GetInboxText; '
+                         'GetInboxHeaderInfo = function(i) local a, b, c, d, e, f, g = head(i); return a, b, c, d, e, f, g, 1, false, _mail[i].back, false, _mail[i].reply end; '
+                         'GetInboxText = function(i) _read[i] = true; return text(i) end')
+        self.g.fire('MAIL_SHOW')
+        self.g.fire('MAIL_INBOX_UPDATE')
+        self.assertEqual([self.lua.eval('_read[%d]' % i) for i in (1, 2, 3, 4)], [None, True, True, None])
+
     def test_closing_the_mailbox_logs_how_many_mails_it_showed_and_how_many_wait_on_the_server(self):
         # 0.25.0 (21 Dec, Retail): over 50 mails the game shows 50 and keeps the rest on the server; the app took the box
         # for read and left 28 posts unpaid. The `mb` line says whether the box was shown whole when it was closed.
@@ -826,6 +850,15 @@ class Addon(unittest.TestCase):
                 self.assertEqual(self.lua.eval('_infos'), 4500)
                 self.assertEqual(self.scan(2770), (101, 4500, 3000000))
 
+    def test_a_list_that_takes_longer_than_a_minute_is_read(self):
+        # 29 Dec: the game took 21 to 45 s in the owner's log and 41 s for a player; past the minute the scan was lost without a word
+        self.lua.execute(self.REPL + '; _t = 3000000; _repl = {{2770, 5, 550}}; '
+                         'C_Timer.After = function(sec, fn) if sec <= 120 then table.insert(_timers, fn) end end')      # two minutes go by
+        self.g.fire('AUCTION_HOUSE_SHOW')
+        self.g.run_timers()
+        self.g.fire('REPLICATE_ITEM_LIST_UPDATE')
+        self.assertEqual(self.scan(2770), (110, 5, 3000000))
+
     def test_only_an_item_tooltip_holds_the_scan(self):
         for what, tip in (('an NPC', '_tip = { shown = true, kind = 2 }'),
                           ('a client that cannot say the type', '_tip = { shown = true, kind = 0 }; GameTooltip.IsTooltipType = nil')):
@@ -1173,7 +1206,8 @@ class Addon(unittest.TestCase):
         g.fire('PLAYER_LOGIN')
         lua.execute('PriceHeadAppData = {["at"] = 1000000, ["items"] = {[3840] = {2788, 2788, 85, 1, 12.8, -7}, [1] = {1, 1, 1, 1, nil, nil, 5}}}')
         self.assertEqual(lua.eval('(function() local t = tip(); _post(t, {id = 3840, type = 0}); return t.n end)()'), 1)   # 0.15.0: Price (the 24 h change in it; no Sells without units_low)
-        self.assertEqual(lua.eval('(function() local t = tip(); ShoppingTooltip1 = t; _post(t, {id = 3840, type = 0}); return t.n end)()'), 0)
+        for name in ('ShoppingTooltip1', 'ShoppingTooltip2', 'ItemRefShoppingTooltip1', 'ItemRefShoppingTooltip2'):    # the last two: beside a link from the chat
+            self.assertEqual(lua.eval('(function() local t = tip(); %s = t; _post(t, {id = 3840, type = 0}); return t.n end)()' % name), 0, name)
 
     # ------------------------------------------------------------ quiet saving (0.7.0)
     def btn(self):

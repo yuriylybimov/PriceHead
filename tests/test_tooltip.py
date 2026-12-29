@@ -325,6 +325,15 @@ class ItemTooltip(unittest.TestCase):
                   'PriceHeadAppData["items"][6068] = {9000, 8000, 4, 1}')
         self.assertEqual(self.lines(6068), [('PH Price (1 min ago)', '90s'), ('PH Craft cost', '3s (+1g 16s 23c)')])
 
+    def test_the_vendor_pays_for_this_very_piece(self):
+        """Retail: a piece of a higher item level sells for more than the plain item of its id (Grimoire of the Eternal Light:
+        2g 35s by the id, 49g 93s paid)."""
+        self.app_data()
+        self.run_('WOW_PROJECT_ID = 1; PriceHeadAppData["de"] = {[14121] = {30000, 1}}; local info = C_Item.GetItemInfo; '
+                  'C_Item.GetItemInfo = function(x) if x == 14121 then return "n", "l", 3, 1, 1, "c", "s", 1, "", 0, 23515 end '
+                  '  if x == %r then return "n", "l", 3, 1, 1, "c", "s", 1, "", 0, 499315 end return info(x) end' % EAGLE)
+        self.assertIn(('PH Vendor beats disenchant', '49g 93s 15c'), self.lines(14121, EAGLE, True))
+
     def test_the_vendor_line_only_when_it_pays_more(self):
         self.app_data()
         names = ('PH Vendor beats the AH', 'PH Vendor beats disenchant')

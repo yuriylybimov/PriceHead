@@ -182,7 +182,7 @@ local scanState, scanOpenAt, scanHouse = nil, 0, nil                 -- nil, "wa
 -- 8c: except the weapon and armour ids in the bags (a set made when the read starts, a handful of ids): their lots get
 -- one GetReplicateItemLink each and are kept per variant name in PriceHeadDB.scan.gear, for the tooltip's prices.
 local SCAN_BATCH = 1000
-local WAIT_TIMEOUT = 60
+local WAIT_TIMEOUT = 300                                              -- 0.32.1: was 60; the game took 21 to 45 s to hand the list over, a busy one takes longer
 local function ahdbLoaded()
   local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
   return fn and fn("AuctionDB") and true or false

@@ -29,7 +29,7 @@ end
 
 local function refresh()
   changed, waited, lines, whose = false, 0, #ns.DB().log, ns.char()
-  local state, at = ns.Prices.age()
+  local state, at = ns.Prices.shown()
   win:SetPlace(place())
   win:SetPrices(at and L.prices:format(ns.Tooltip.agoText(at)) or L.noPrices, state == "ok" and "fresh" or state == "old" and "old" or nil)
   win:SetGold(GetMoney())

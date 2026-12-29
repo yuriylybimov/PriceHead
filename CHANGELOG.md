@@ -15,6 +15,14 @@ The short text for the CurseForge file is docs/releases/<version>.md. -->
 ### Fixed
 
 - Item tooltips no longer flicker while the auction house is being scanned.
+- A scan is read even when the game takes more than a minute to send the list. It used to be lost without a word.
+- Your last sale or purchase at a vendor is recorded even if you close the window right away.
+- French and Russian clients: the auctions you cancel are recorded.
+- Opening the mailbox no longer marks letters from other players as read.
+- Tooltips stop showing prices from your own scan when it is more than two weeks old.
+- The PriceHead window says how old your own scan is when it has no other prices. It used to say "No prices yet".
+- Retail: the vendor price in the tooltip is the one for the item level you are looking at.
+- The comparison tooltips next to an item linked in chat have no PH lines any more.
 
 ## 0.32.0 – 2026-12-28
 

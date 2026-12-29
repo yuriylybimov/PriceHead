@@ -27,11 +27,12 @@ local function invoiceFor(i)
 end
 
 -- Without invoice data the subject still says what happened: "Auction won: X" / "Auction successful: X".
+-- Also what stands after the item: a dot when an auction is cancelled in French and Russian (0.32.1).
 local function prefixOf(fmt)
   if type(fmt) ~= "string" then return nil end
-  local p = fmt:gsub("%%s", "")
-  p = p:gsub("^%s+", ""):gsub("%s+$", "")
-  return p ~= "" and p or nil
+  local p, after = fmt:match("^%s*(.-)%s*%%s(.*)$")
+  if not p or p == "" then return nil end
+  return p, after
 end
 
 -- 0.19.5: a lot bigger than one stack comes back (or is bought) as one mail with a stack per attachment: 25 Stonescale
@@ -65,7 +66,7 @@ end
 local function fromSubject(i, subject, money)
   if type(subject) ~= "string" then return nil end
   local won, sold = prefixOf(AUCTION_WON_MAIL_SUBJECT), prefixOf(AUCTION_SOLD_MAIL_SUBJECT)
-  local expired, removed = prefixOf(AUCTION_EXPIRED_MAIL_SUBJECT), prefixOf(AUCTION_REMOVED_MAIL_SUBJECT)
+  local expired, removed, dot = prefixOf(AUCTION_EXPIRED_MAIL_SUBJECT), prefixOf(AUCTION_REMOVED_MAIL_SUBJECT)
   local name
   -- 0.14.0: an auction that came back unsold ("Auction expired: X") or that you cancelled ("Auction cancelled: X"). The
   -- item is attached; the mail has no price. The app uses these to tell which of your lots left the auction house
@@ -73,6 +74,7 @@ local function fromSubject(i, subject, money)
   for _, back in ipairs({ { expired, "expired" }, { removed, "cancelled" } }) do
     if back[1] and subject:sub(1, #back[1]) == back[1] then
       name = subject:sub(#back[1] + 1):gsub("^%s+", "")
+      if back[1] == removed and dot ~= "" and name:sub(-#dot) == dot then name = name:sub(1, -#dot - 1) end
       local itemId, n = attached(i)
       if not itemId then return nil end                    -- the item is already taken: nothing to tell it by
       return back[2], name, "", 0, 0, 0, 0, unitsOf(name, n), itemId
@@ -456,7 +458,7 @@ function ScanMail(answered)
   DB.seenN = DB.seenN or {}
   shown = {}
   for i = 1, num do
-    local _, _, sender, subject, money = GetInboxHeaderInfo(i)
+    local _, _, sender, subject, money, _, _, _, _, returned, _, canReply = GetInboxHeaderInfo(i)
     local minute = math.floor(expiry[i] / 60)
     local sig0 = table.concat({ tostring(sender), tostring(subject), tostring(money), minute }, ":")
     order[sig0] = (order[sig0] or 0) + 1
@@ -471,7 +473,8 @@ function ScanMail(answered)
         if res[2] == r[2] and was > 0 and is > 0 and was ~= is then res.invoice = true; r, looked[sig] = res, res; break end
       end
     end
-    if type(r) ~= "table" and ((r or 0) < 3 or ofAuction(subject)) then
+    -- 0.32.1: a letter that can be replied to, or that came back, is a player's: it is not opened, that would mark it as read
+    if type(r) ~= "table" and (((r or 0) < 3 and not canReply and not returned) or ofAuction(subject)) then
       local res = pack(invoiceFor(i))
       res.invoice = res[1] ~= nil
       if res[1] == nil then res = pack(fromSubject(i, subject, money)) end
@@ -568,7 +571,7 @@ end
 -- {bags = {itemId = count}, money, late = the last change of the bags no gold came for, since = when gold moved without an
 -- item, repair = what "repair all" cost at the opening, repairing = its gold is awaited}
 local merchant = nil
-local leaving = nil           -- the merchant just closed, while the gold of its last trade may still come
+local leaving = nil           -- the merchant just closed (closed = when), while the game may still answer the last click
 
 local function sellPriceOf(id)
   local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -641,6 +644,16 @@ function CheckMerchant()
   end
 end
 
+-- 0.32.1: what the bags and the gold do right after the window closed is still the last trade: closed quickly, the item and its gold
+-- both come later. Not longer than GOLD_WAIT, or an item eaten at the vendor would take the gold of a mail or a quest.
+local function afterClose()
+  if merchant or not leaving then return end
+  if GetTime() - leaving.closed > GOLD_WAIT then leaving = nil return end
+  merchant = leaving
+  safe(CheckMerchant)
+  merchant = nil
+end
+
 -- ---------------------------------------------------------------- repairs, flights, trainers: the money spent right after
 -- cost: what it takes when the game says so; most: the most it can take. Another sum is of something else.
 local function Expect(kind, cost, most)
@@ -688,15 +701,10 @@ local function OnMoney()
     Log("rp", 0, "", 1, spent, 0, 0)
     merchant.money = merchant.money - spent
   end
-  if not merchant and leaving then                           -- the window closed before the gold of the last trade came
-    merchant, leaving = leaving, nil
-    safe(CheckMerchant)
-    merchant = nil
-  end
   if merchant then
     merchant.money = merchant.money or m
     if C_Timer and C_Timer.After then C_Timer.After(0.6, function() safe(CheckMerchant) end) end
-  end
+  elseif leaving and C_Timer and C_Timer.After then C_Timer.After(0.6, afterClose) end      -- the gold of several items comes in parts
   lastMoney = m
 end
 
@@ -770,9 +778,15 @@ ns.OnMailClosed(function()
   safe(boxClosed)
   shut = true
 end)
-ns.On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(kind) if kind == MAILBOX then opened() end end)
+local function forgetVendor() afterClose(); leaving = nil end  -- another window: the game has answered the vendor's last click by now
+ns.On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(kind)
+  forgetVendor()
+  if kind == MAILBOX then opened() end
+end)
+for _, event in ipairs({ "QUEST_GREETING", "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE" }) do ns.On(event, forgetVendor) end
 ns.On("PLAYER_LOGOUT", function() safe(boxClosed) end)       -- a /reload at the open box
 ns.On("MERCHANT_SHOW", function()
+  afterClose()
   merchant, leaving = { bags = bagCounts(), money = GetMoney(), repair = repairCost(), repairing = GetTime() - early < 3 or nil }, nil
   lastMoney = GetMoney()
   ns.host = "merchant"
@@ -780,14 +794,15 @@ ns.On("MERCHANT_SHOW", function()
   Dbg("merchant opened")
 end)
 ns.On("MERCHANT_CLOSED", function()
+  if not merchant then return end                            -- the game says it twice
   safe(CheckMerchant)
   Dbg("merchant closed")
-  leaving = merchant and merchant.late and GetTime() - merchant.late.at <= GOLD_WAIT and merchant or nil
+  merchant.closed, leaving = GetTime(), merchant
   merchant = nil
   ns.host = nil
 end)
 ns.On("BAG_UPDATE_DELAYED", function()
-  if merchant then safe(CheckMerchant) end
+  if merchant then safe(CheckMerchant) else afterClose() end
   safe(ns.Holdings.schedule)
 end)
 ns.On("PLAYER_MONEY", function() safe(OnMoney) end)

@@ -41,20 +41,21 @@ local function pct(v)
   return t
 end
 -- the time of the saved full scan when it speaks for the auction house here (its side; on Retail its realm) and is at
--- most maxAge old (nil: any age), else nil
+-- most maxAge old (nil: as old as the prices of PriceHead Data may be, 0.32.1), else nil
 local function scanHere(maxAge)
   local at = ns.Scan.at()
   if not at or not ns.Scan.fromHouse(ns.Scan.here()) then return nil end
-  if maxAge and now() - at > maxAge then return nil end
+  if now() - at > (maxAge or ns.Prices.TOO_OLD) then return nil end
   return at
 end
 local DAY = 24 * 3600
--- the in-game scan of a plain item when it is from here and newer than the app's data (or the app lacks the item)
+-- the in-game scan of a plain item when it is from here and newer than the app's data (or the app lacks the item). The app's
+-- price is shown whatever its age, so a scan of any age that is newer goes before it
 local function freshScan(itemId)
-  local at = scanHere()
-  local sc = at and ns.Scan.item(itemId)
   local A = appData()
-  if sc and A.at and A.at >= sc[3] and A.items and A.items[itemId] then return nil end
+  local priced = A.at and A.items and A.items[itemId]
+  local sc = scanHere(priced and math.huge) and ns.Scan.item(itemId)
+  if sc and priced and A.at >= sc[3] then return nil end
   return sc
 end
 local function fullName(link)
@@ -296,11 +297,12 @@ local function matLabel(mat)
   if icon then name = "|T" .. tostring(icon) .. ":0|t " .. name end
   return name
 end
--- the vendor's price of one unit (GetItemInfo's 11th value), 0 when it buys none
-local function vendorPrice(itemId)
+-- the vendor's price of one unit (GetItemInfo's 11th value), 0 when it buys none. Asked by the link: on Retail a piece of a higher
+-- item level sells for more than the plain item of its id (0.32.1)
+local function vendorPrice(item)
   local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not info then return 0 end
-  local ok, v = pcall(function() return select(11, info(itemId)) end)
+  local ok, v = pcall(function() return select(11, info(item)) end)
   return ok and tonumber(v) or 0
 end
 -- 0.15.0 (PriceHead): the PH lines of one item, a list of {left, right}, every left text "PH <what>", in this order:
@@ -527,7 +529,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   end
   -- 0.16.0: the vendor, only when it pays more than selling on the AH after the cut (a bound piece: more than
   -- disenchanting it; the game shows its sell price anyway)
-  local vend = vendorPrice(itemId)
+  local vend = vendorPrice(link or itemId)
   if vend > 0 then
     local other = bound and (de and de[1]) or (not bound and priceP and priceP * (1 - CUT))
     if other and vend > other then row(times(bound and T.vendorBound or T.vendor), coins(vend * n, true)) end
@@ -974,7 +976,8 @@ local function HookTooltips()
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tt, data)
       -- 0.10.0: every item tooltip (the profession window, other addons' frames), only the side-by-side comparison
       -- tooltips are left out
-      if not (tt and tt.AddDoubleLine) or tt == ShoppingTooltip1 or tt == ShoppingTooltip2 then return end
+      if not (tt and tt.AddDoubleLine) or tt == ShoppingTooltip1 or tt == ShoppingTooltip2
+        or tt == ItemRefShoppingTooltip1 or tt == ItemRefShoppingTooltip2 then return end          -- the last two: beside a link from the chat
       if data and data.type and Enum.TooltipDataType.Item and data.type ~= Enum.TooltipDataType.Item then return end
       local link
       if tt.GetItem then local _, l = tt:GetItem(); link = l end

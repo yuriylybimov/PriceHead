@@ -28,7 +28,7 @@ PriceHead shows auction house prices in your tooltips and keeps track of the gol
 
 - **PH Price:** what an item sells for, how old the price is and how it changed in 24 hours
 - **PH Sells:** how many sell a day and how many are listed. Real sales may be higher
-- **PH Craft cost:** the cost of the reagents, with your profit in brackets
+- **PH Craft cost:** the cost of the reagents, with your profit in brackets. For Retail gear whose item level depends on the reagents, see the profit in the profession window
 - **PH Vendor beats the AH:** appears when a vendor pays more
 - **PH You sold / PH You bought:** your last auction trade of the item. Not shown on Retail gear
 
@@ -42,7 +42,7 @@ Pick something up and its price follows in chat:
 
 ### Crafting profit
 
-Pick a recipe in the profession window. Its cost and profit appear under the reagents, after the auction house cut. Recipe tooltips show the cost and profit too.
+Pick a recipe in the profession window. Its cost and profit appear under the reagents, after the auction house cut. Recipe tooltips show the cost too, and the profit when it is known which item level comes out.
 
 ### Market data and supported realms
 

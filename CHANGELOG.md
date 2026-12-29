@@ -11,6 +11,9 @@ The short text for the CurseForge file is docs/releases/<version>.md. -->
 ### Changed
 
 - The line after a scan says how many lots were read: "scan done (35,923 lots), you can close the auction house."
+- Chat and Inventory show the auction price of quest items that players trade, such as Morrowgrain.
+- Retail: the tooltip of crafted gear shows a profit only when it is known which item level you would make. Otherwise it shows the
+  craft cost alone. The profession window still shows the profit for the reagents you put in.
 
 ### Fixed
 

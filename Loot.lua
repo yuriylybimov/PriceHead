@@ -34,9 +34,11 @@ local function pricesOf(link, bound, worthless)
   local name, _, quality, _, _, _, _, _, _, _, vendor, class, _, bind = info(link)
   if not (id and name and quality) then return nil end
   local p, full = { quality = quality, bind = bind, vendor = vendor and vendor > 0 and not worthless and vendor or nil }, nil
-  -- 2 and 3: bound once worn or used, so it can still be sold; grey and quest items are not for the auction house
-  p.free = not bound and not warbound(link) and (bind == 0 or bind == 2 or bind == 3) and quality > 0 and class ~= 12
+  -- 2 and 3: bound once worn or used, so it can still be sold; grey items are not for the auction house. A quest item is only when it
+  -- has a price there, as Morrowgrain (owner, 29 Dec 2026): without one it is a thing of the quest
+  p.free = not bound and not warbound(link) and (bind == 0 or bind == 2 or bind == 3) and quality > 0
   if p.free then p.auction = ns.Tooltip.priceOf(id, link) end
+  if class == 12 and not p.auction then p.free = false end
   p.disenchant, full = ns.Tooltip.deOf(id)
   p.least = p.disenchant ~= nil and not full
   return p

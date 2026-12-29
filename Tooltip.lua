@@ -324,6 +324,21 @@ local function anyValue(r)
   local units = tonumber(r[4])
   return (units and units >= 1) and T.listed:format(value, count(units)) or value
 end
+-- 0.32.1 (owner, 29 Dec 2026): is it known which piece the craft cost is of, so that a profit can stand beside it. The cost is of the
+-- cheapest reagents, and Retail sells gear by its item level: where the reagents decide the level (craftsr) or several are on sale,
+-- it is not known (the profession window knows, for the reagents put in). The second value: the lowest price at that one level
+local function resultKnown(A, itemId)
+  if WOW_PROJECT_ID == 18 then return true end
+  local one, low, level = ns.Prices.oneLevel(A, itemId)
+  local inst = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local class = inst and select(6, inst(itemId))
+  if one == nil and class ~= 2 and class ~= 4 and class ~= 19 then return true end           -- 19: the tools of professions
+  if A.craftsr and A.craftsr[itemId] then return false end
+  if one == nil then return A.items and A.items[itemId] and true or false end                -- sold without bonus ids: its own level
+  local own = one and ns.Prices.levelOf(itemId)
+  if own and own ~= level then return false end                                              -- only a copy its owner upgraded is on sale
+  return one, low
+end
 -- Every price known of one item and what it was read from. price: what a unit goes for, nil when this very suffix or level
 -- has none (then `last` or `others` may say something)
 local function pricesOf(itemId, link, bound)
@@ -491,10 +506,11 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   -- bound piece too: a new one can be sold). A recipe item ("Pattern: X", the app's taught[id]) shows the cost of what it teaches,
   -- against that item's price.
   local makes = A.taught and tonumber(A.taught[itemId])
-  local craftOf, sellOf = itemId, priceP
-  if makes then craftOf, sellOf = makes, unitPrice(makes) end
-  local cc = ns.Options.get("tipCraft") and craftCost(craftOf)
+  local cc = ns.Options.get("tipCraft") and craftCost(makes or itemId)
   if cc then
+    local sellOf, known, low = priceP, resultKnown(A, makes or itemId)
+    if makes then sellOf = low or unitPrice(makes) end
+    if not known then sellOf = nil end
     local value = coins(cc * n, true)
     if sellOf then                               -- 0.16.1: a bound piece too: the profit of crafting and selling a new one
       local profit = (sellOf * (1 - CUT) - cc) * n

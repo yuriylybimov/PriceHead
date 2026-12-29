@@ -135,11 +135,11 @@ Pull requests are welcome. Please add a test for new behaviour. The saved file i
 - **PH Price** is the price at 15% of the units on sale, not the single cheapest lot. A search in the auction house gives a price by the same rule once all its lots are loaded, and that price is kept for 24 hours. If only the cheapest lot is known, it counts only when it costs more than the known price or there is no other.
 - **Retail gear** is priced by item level and suffix, a battle pet by level and quality. If that exact version is not listed now but was within the last day, you see **PH Last price**. Otherwise **PH Any version** or **PH Any suffix** shows the range of the others.
 - **The scan** reads weapons and armour only for the pieces in your bags. It keeps the newest scan of up to five auction houses. A scan you interrupt by closing the auction house is not saved.
-- **PH Craft cost** uses the cheapest confirmed recipe with a price for every reagent, and the cheapest rank where a reagent has ranks. Housing Lumber and Sparks cannot be bought, so they are not counted. In the profession window it uses the ranks you picked, and names a reagent that has no price.
+- **PH Craft cost** uses the cheapest confirmed recipe with a price for every reagent, and the cheapest rank where a reagent has ranks. Housing Lumber and Sparks cannot be bought, so they are not counted. In the profession window it uses the ranks you picked, and names a reagent that has no price. On Retail the item level of crafted gear depends on the reagents, so its tooltip shows a profit only when that level is known. The profession window shows it for what you put in.
 - **PH Vendor beats the AH** appears only when a vendor pays more than the auction house after its cut.
 - **PH You sold / PH You bought** is the last auction trade of this character. Retail gear has none, because the record does not know the item level. A random suffix shows only its own trades.
 - **Loot in chat** shows the most the whole stack brings, before the 5% auction house cut. Mail, vendor and trade items get no price.
-- **Bound items** show a price for reference, without sales a day. Grey and quest items get no lines.
+- **Bound items** show a price for reference, without sales a day. Grey and quest items show a price only when the auction house has one.
 - Hold **Shift** for the price of the whole stack.
 
 </details>

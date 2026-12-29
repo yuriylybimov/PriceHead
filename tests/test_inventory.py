@@ -161,11 +161,12 @@ class Inventory(Pages):
         self.open('{ { id = 2592, n = 2, worthless = true } }')
         self.assertEqual(self.shown(), ['Wool Cloth ~ Auction ~ 2 ~ 1s 30c ~ 2s 47c ~ 40+'])
 
-    def test_a_quest_item_is_not_for_the_auction(self):
-        self.do(WORLD + '_item[8153][5] = 12')
-        self.do('bag({ { id = 8153 } }); ns.Window.open("inventory"); _tabs = PriceHeadWindow')
+    def test_a_quest_item_is_for_the_auction_only_with_a_price_there(self):
+        """Owner, 29 Dec 2026. Without a price it is a quest's thing: the vendor, or no row at all."""
+        self.do(WORLD + '_item[8153][5] = 12; _item[11] = { "Old Relic", 1, 500, 0, 12 }; _item[12] = { "Quest Head", 1, 0, 0, 12 }')
+        self.do('bag({ { id = 8153 }, { id = 11 }, { id = 12 } }); ns.Window.open("inventory"); _tabs = PriceHeadWindow')
         self.sized()
-        self.assertEqual(self.shown(), ['Wildvine ~ Vendor ~ 1 ~ 10s 00c ~ 10s 00c ~ —'])
+        self.assertEqual(self.shown(), ['Wildvine ~ Auction ~ 1 ~ 1g 64s ~ 1g 55s ~ 18+', 'Old Relic ~ Vendor ~ 1 ~ 5s 00c ~ 5s 00c ~ —'])
 
     def test_suffixes_levels_and_ranks_are_not_mixed(self):
         rank = 'Example Phial |A:Professions-ChatIcon-Quality-Tier%d:17:15::1|a'

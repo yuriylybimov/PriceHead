@@ -138,6 +138,15 @@ class OneMeaning(unittest.TestCase):
             self.assertEqual(self.lua.eval('ns.Tooltip.priceOf(2770)'), want)
             self.assertEqual(self.lua.eval('#PriceHead.tooltipLines(2770) > 0'), want is not None)      # nor "Not seen on the AH"
 
+    def test_armour_of_forever_has_a_profit_at_the_price_of_the_own_scan(self):
+        """Only Retail makes a piece at several item levels (Tooltip.lua, resultKnown)."""
+        self.scan()
+        self.do('C_Item.GetItemInfoInstant = function(id) return id, "", "", "", 0, 4 end; '
+                'PriceHeadAppData = { at = %d, items = { [2589] = { 50, 50, 1 } }, crafts = { [2770] = { { 1, 2589, 1 } } } }' % (NOW - 7200))
+        got = [row[2] for row in self.lua.eval('PriceHead.tooltipLines(2770)').values() if 'Craft cost' in row[1]]
+        self.assertEqual(len(got), 1)
+        self.assertIn('+', got[0])
+
     def test_an_old_scan_still_beats_an_older_price_of_the_app(self):
         self.app(price=100, ago=60 * 86400)
         self.scan(ago=20 * 86400)

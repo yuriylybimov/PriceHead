@@ -116,9 +116,17 @@ class LootPrice(unittest.TestCase):
         self.opt('lootVendor', 'false')
         self.assertPriced(self.loot(link(2592), 2), '2s 60c auction')
 
-    def test_a_bound_or_quest_item_has_no_auction_price(self):
+    def test_a_bound_item_has_no_auction_price(self):
         self.assertPriced(self.loot(link(12345)), '50s vendor')
         self.assertPriced(self.loot(link(5555)), None)
+
+    def test_a_quest_item_that_is_traded_has_its_price(self):
+        """Owner, 29 Dec 2026: Morrowgrain sells for 16s, and the chat said what the vendor pays, 3c. The quest's own things are bound."""
+        self.lua.execute('PriceHeadAppData.items[11040] = { 1629, 1600, 900, 3 }; PriceHeadAppData.items[5555] = { 5000, 5000, 1, 1 }; '
+                         '_item[11040] = { "Morrowgrain", 1, 3, 0, 12 }; _item[11041] = { "Unwanted Relic", 1, 3, 0, 12 }')
+        self.assertPriced(self.loot(link(11040, 'Morrowgrain')), '16s 29c auction')
+        self.assertPriced(self.loot(link(11041, 'Unwanted Relic'), 50), '1s 50c vendor')
+        self.assertPriced(self.loot(link(5555)), None)                     # bound, whatever the price
 
     def test_a_suffix_has_its_own_price_and_never_that_of_the_others(self):
         self.assertPriced(self.loot(EAGLE), '80s auction')

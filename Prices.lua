@@ -147,6 +147,20 @@ local function variants(A, itemId, link)
   return split(lineOf(A.versions or A.suffixes or "\n", itemId), numberOf(A, link))
 end
 
+-- 0.32.1: are all the pieces of a Retail item on sale of one item level: true, the lowest of their prices, the level; false: of several
+-- levels, or of one the auction does not tell (0); nil: no piece with a level is on sale
+local function oneLevel(A, itemId)
+  local level, low
+  for part in ((lineOf(A.versions or "\n", itemId) or "") .. ";"):gmatch("([^;]+);") do
+    local v = numbers(part, ":")
+    local this, price = (v[1] or 0) % 1000, v[2] or v[3]
+    if this == 0 or level and this ~= level then return false end
+    level = this
+    if price and (not low or price < low) then low = price end
+  end
+  if level then return true, low, level end
+end
+
 -- 0.31.0: the piece of this link was on sale within a day before the prices, but not in them: {its last price, when}
 local function last(A, itemId, link)
   local line = type(A.gone) == "string" and tonumber(A.at) and lineOf(A.gone, itemId)
@@ -266,4 +280,4 @@ local function has(A, what)
   return t[what]
 end
 
-ns.Prices = { TOO_OLD = TOO_OLD, has = has, age = age, shown = shown, recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, last = last, pet = pet, levelOf = levelOf }
+ns.Prices = { TOO_OLD = TOO_OLD, has = has, age = age, shown = shown, recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, oneLevel = oneLevel, last = last, pet = pet, levelOf = levelOf }

@@ -167,6 +167,45 @@ class Prices(unittest.TestCase):
         both = '|Hitem:14121::::::::80::::2:12718:12690:|h[Reif]|h'
         self.assertEqual(self.lines(14121, both)[0], ('PH Price (2 h ago)', '45g · 3 listed'))
 
+    CLASS = 'C_Item.GetItemInfoInstant = function(id) return id, "", "", "", 0, id == 14121 and 4 or 7 end; '
+
+    def test_retail_gear_has_a_profit_only_where_the_level_that_comes_out_is_known(self):
+        """Owner, 29 Dec 2026: Dawnforged War Mace costs 87g to craft and sells for 50g at level 201; over the one of level 214 the
+        tooltip said +976g, for the same cheapest reagents. A recipe took the price of whatever level was seen last."""
+        one, recipe = '\n14121,642:9000:9000:5;3642:450000:400000:3\n', 9001
+        plain, ranked = 'A.crafts = { [14121] = { { 1, 2770, 1 } } }', 'A.craftsr = { [14121] = { { 1, {}, { 2770, 1, 2771, 1 } } } }'
+        for name, levels, crafts, item, want in (
+                ('several levels', self.GEAR, plain, 14121, '1s 25c'),
+                ('one level, its own suffix', one, plain, 14121, '1s 25c (+42g 73s 75c)'),
+                ('the reagents decide the level', one, ranked, 14121, '1s 25c'),
+                ('a recipe, a level the auction does not tell', '\n14121,3000:450000:400000:3\n', plain, recipe, '1s 25c'),
+                ('a recipe, several levels', self.GEAR, plain, recipe, '1s 25c'),
+                ('a recipe, one level: its cheapest', one, plain, recipe, '1s 25c (+84s 25c)'),
+                ('a recipe, the reagents decide', one, ranked, recipe, '1s 25c'),
+                ('a recipe, nothing on sale but a level seen', '\n', plain, recipe, '1s 25c')):
+            with self.subTest(name):
+                self.retail(642, levels=levels)
+                self.lua.execute(self.CLASS + 'PriceHeadDB.live[14121] = { 99990000, 1, _t, PriceHead.houseKey() }; '
+                                 'local A = ns.appData(); A.taught = { [9001] = 14121 }; ' + crafts)
+                self.assertEqual([l[1] for l in self.lines(item, GERMAN if item == 14121 else None) if l[0] == 'PH Craft cost'], [want])
+
+    def test_an_upgraded_copy_alone_on_sale_is_not_what_the_recipe_makes(self):
+        """The owner's Retail data, 29 Dec 2026: Gladiator's Kodohide Legguards are made at level 15, only one of level 19 was on sale: +14548g."""
+        for own, want in ((642, '1s 25c (+42g 73s 75c)'), (600, '1s 25c')):
+            with self.subTest(own):
+                self.retail(642, levels='\n14121,3642:450000:400000:3\n')
+                self.lua.execute(self.CLASS + 'C_Item.GetDetailedItemLevelInfo = function(x) return type(x) == "number" and %d or 642 end; '
+                                 'ns.appData().crafts = { [14121] = { { 1, 2770, 1 } } }' % own)
+                self.assertIn(('PH Craft cost', want), self.lines(14121, GERMAN))
+
+    def test_what_has_no_item_levels_keeps_its_profit(self):
+        """Old gear sold without bonus ids is of one level; the ranks of a potion are items of their own."""
+        self.retail(642, levels='\n')
+        self.lua.execute(self.CLASS + 'local A = ns.appData(); A.items[14121] = { 900, 900, 4 }; A.items[2589] = { 50, 50, 1 }; '
+                         'A.crafts = { [14121] = { { 1, 2770, 1 } } }; A.craftsr = { [2770] = { { 1, {}, { 2589, 1 } } } }')
+        self.assertIn(('PH Craft cost', '1s 25c (+7s 30c)'), self.lines(14121, self.PLAIN))
+        self.assertIn(('PH Craft cost', '50c (+69c)'), self.lines(2770))
+
     PETS = '\n1922,301:2262000:2262000:14;325:3000000:2900000:2\n'
     WINDOW = """
       _drawn = {}

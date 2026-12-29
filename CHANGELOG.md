@@ -6,11 +6,11 @@ What changed for players in each version, newest first.
 Added, Changed, Fixed, Update notes. One change is one short line, about what the player sees. No file or function names.
 The short text for the CurseForge file is docs/releases/<version>.md. -->
 
-## Unreleased
+## 0.32.1 – 2026-12-29
 
 ### Changed
 
-- The line after a scan says how many lots were read: "scan done (35,923 lots), you can close the auction house."
+- The scan reads every lot on the auction house, and the chat now says how many: "scan done (35,923 lots), you can close the auction house."
 - Chat and Inventory show the auction price of quest items that players trade, such as Morrowgrain.
 - Retail: the tooltip of crafted gear shows a profit only when it is known which item level you would make. Otherwise it shows the
   craft cost alone. The profession window still shows the profit for the reagents you put in.

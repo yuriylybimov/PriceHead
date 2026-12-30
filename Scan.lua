@@ -181,6 +181,7 @@ local scanState, scanOpenAt, scanHouse = nil, 0, nil                 -- nil, "wa
 -- need an item link each), paused in combat and while an item's tooltip is shown. /ph scan off switches it off.
 -- 8c: except the weapon and armour ids in the bags (a set made when the read starts, a handful of ids): their lots get
 -- one GetReplicateItemLink each and are kept per variant name in PriceHeadDB.scan.gear, for the tooltip's prices.
+local asked = false                                                   -- our own request of this visit still has no answer
 local SCAN_BATCH = 1000
 local WAIT_TIMEOUT = 300                                              -- 0.32.1: was 60; the game took 21 to 45 s to hand the list over, a busy one takes longer
 local function ahdbLoaded()
@@ -234,11 +235,21 @@ local function keepScan(scan)
   DB.scans = next(kept) and kept or nil
   DB.scan = scan
 end
+local function say(text)
+  if ns.Options.get("scanmsg") then print("|cff66ccffPriceHead|r: " .. text) end
+end
+-- a scan that ended without prices says so (owner, 30.12: closed too early, the visit ended without a word)
+local function interrupted()
+  scanState, asked = nil, false
+  local wait = ns.Scan.nextIn()
+  say("|cffffae42scan interrupted, prices are not updated.|r " ..
+      (wait and "Next scan in " .. wait .. " min, I'll tell you when it's ready." or "Open the auction house again to scan."))
+end
 local function ReadReplicate()
   local AH = C_AuctionHouse
   if not (AH and AH.GetNumReplicateItems and AH.GetReplicateItemInfo) then scanState = nil return end
   local n = AH.GetNumReplicateItems() or 0
-  if n < 1 then scanState = nil return end
+  if n < 1 then interrupted() return end
   scanGen = scanGen + 1
   local gen, i = scanGen, 0
   local clock = debugprofilestop                                      -- ms; nil outside the game (tests): fixed batches
@@ -246,18 +257,11 @@ local function ReadReplicate()
   -- 8c: weapon / armour lots of the ids in the bags only, one link each (0.11.0 stalled asking a link for every lot)
   local wanted, gid, gname, gunit, gcnt, gl = bagGear(), {}, {}, {}, {}, 0
   local linkOf = AH.GetReplicateItemLink
-  local function cut()
-    scanState = nil
-    if ns.Options.get("scanmsg") then
-      print("|cff66ccffPriceHead|r: the auction house list went away before the scan was read (" .. math.floor(100 * i / n) ..
-            "%): not saved. Keep the auction house open until PriceHead says it is done.")
-    end
-  end
   local function step()
     if gen ~= scanGen then return end
     -- 0.11.5: closing the window does not stop the read while the game still holds the list (AuctionDB reads on too);
     -- only a list that is gone or shrank cuts it, and a cut scan is never saved
-    if ns.host ~= "ah" and (AH.GetNumReplicateItems() or 0) ~= n then cut() return end
+    if ns.host ~= "ah" and (AH.GetNumReplicateItems() or 0) ~= n then interrupted() return end
     if busy() then C_Timer.After(1, step) return end                -- never during combat
     if itemTip() then C_Timer.After(0.2, step) return end           -- nor under an item's tooltip
     -- 0.11.5: as many lots as fit in SCAN_MS of this frame (AuctionDB's whole read takes about a second)
@@ -286,7 +290,7 @@ local function ReadReplicate()
     end
     i = idx
     if i < n then C_Timer.After(0, step) return end
-    if missing > n * 0.05 then cut() return end                       -- the list emptied under us
+    if missing > n * 0.05 then interrupted() return end               -- the list emptied under us
     local byP, byC = {}, {}
     for k = 1, nl do
       local id = ids[k]
@@ -334,23 +338,20 @@ end
 -- the first list event after the auction house opened (or after our own request) is the data; the rest are not
 local function OnReplicate()
   if scanState ~= "waiting" or not scanOn() then return end
-  scanState = "reading"
+  scanState, asked = "reading", false
   ReadReplicate()
 end
 -- 0.32.0 (owner, 26.12): a visit before the game allows the next scan says how long is left, and one line comes when it
 -- can be scanned again, wherever the character is; with the auction house open the scan simply starts
 local readyFor                                                       -- the ownScanAt a timer already waits for
-local function say(text)
-  if ns.Options.get("scanmsg") then print("|cff66ccffPriceHead|r: " .. text) end
-end
 local AskScan
 local function watchReady()
-  local asked = DB and DB.ownScanAt
-  local left = asked and 900 - (now() - asked) or 0
-  if left <= 0 or readyFor == asked then return end
-  readyFor = asked
+  local at = DB and DB.ownScanAt
+  local left = at and 900 - (now() - at) or 0
+  if left <= 0 or readyFor == at then return end
+  readyFor = at
   C_Timer.After(left, function()
-    if DB.ownScanAt ~= asked or not scanOn() or ns.Scan.nextIn() then return end
+    if DB.ownScanAt ~= at or not scanOn() or ns.Scan.nextIn() then return end
     if openHouse then safe(AskScan) else say("|cff40ff40you can scan now|r. Open the auction house.") end
   end)
 end
@@ -359,9 +360,9 @@ function AskScan()
   -- the auctioneer's side, as AuctionDB reads it: Alliance, Horde, or Neutral for the goblin auction houses
   scanHouse = (UnitFactionGroup and UnitFactionGroup("npc")) or "Neutral"
   local AH = C_AuctionHouse
-  scanState, scanOpenAt = "waiting", now()
+  scanState, scanOpenAt, asked = "waiting", now(), false
   local opened = scanOpenAt
-  C_Timer.After(WAIT_TIMEOUT, function() if scanState == "waiting" and scanOpenAt == opened then scanState = nil end end)
+  C_Timer.After(WAIT_TIMEOUT, function() if scanOpenAt == opened then ns.Scan.houseClosed() end end)
   if not (AH and AH.ReplicateItems) then return end
   local wait = ns.Scan.nextIn()                                       -- the game allows one every 15 min
   if wait then
@@ -369,7 +370,7 @@ function AskScan()
     watchReady()
     return
   end
-  DB.ownScanAt = now()
+  DB.ownScanAt, asked = now(), true
   AH.ReplicateItems()
   watchReady()
   -- One line at once (owner, 7.12: the game takes up to a minute to hand the lots over, and drops them when the window
@@ -403,7 +404,10 @@ ns.Scan = {
     return s and s.house and tonumber(s.at) or nil
   end,
   reading = function() return scanState == "reading" end,
-  houseClosed = function() if scanState == "waiting" then scanState = nil end end,
+  houseClosed = function()                                          -- also when the game never answers: a scan only waited for is over
+    if scanState ~= "waiting" then return end
+    if asked then interrupted() else scanState = nil end
+  end,
   stop = function() scanGen, scanState = scanGen + 1, nil end,       -- /ph scan off: stops a read that is running
   item = function(itemId) return SCAN[itemId] end,
   gear = function(itemId) return GEAR[itemId] end,                   -- {[variant name] = {lowest, units, lots, real}} | nil

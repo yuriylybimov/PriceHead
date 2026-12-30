@@ -878,7 +878,7 @@ class Addon(unittest.TestCase):
         self.g.fire('AUCTION_HOUSE_CLOSED')
         self.lua.execute('_repl = {}')
         self.g.run_timers()                                             # the tooltip is still there
-        self.assertIn('went away before the scan was read (22%)', self.lua.eval('table.concat(_said, "\\n")'))
+        self.assertIn('scan interrupted, prices are not updated', self.lua.eval('table.concat(_said, "\\n")'))
         self.assertIsNone(self.scan(2770))
 
     def test_a_line_when_done_and_a_closed_auction_house_cuts_nothing_into_the_saved_scan(self):
@@ -913,7 +913,7 @@ class Addon(unittest.TestCase):
         self.drain()
         self.assertIsNone(self.scan(2840))
         self.assertEqual(self.scan(2589), (50, 4500, 3005000))
-        self.assertIn('went away before the scan was read', self.lua.eval('_said[#_said]'))
+        self.assertIn('scan interrupted, prices are not updated', self.lua.eval('_said[#_said]'))
 
     def test_the_line_of_a_scan_with_one_lot_says_lot(self):
         self.lua.execute(self.REPL)

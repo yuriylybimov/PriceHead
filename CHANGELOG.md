@@ -6,6 +6,12 @@ What changed for players in each version, newest first.
 Added, Changed, Fixed, Update notes. One change is one short line, about what the player sees. No file or function names.
 The short text for the CurseForge file is docs/releases/<version>.md. -->
 
+## Unreleased
+
+### Changed
+
+- When a scan is interrupted, the chat says so, and when the next one can start. Closing the auction house too early used to end it without a word.
+
 ## 0.32.1 – 2026-12-29
 
 ### Changed

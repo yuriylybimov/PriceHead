@@ -148,7 +148,7 @@ Pull requests are welcome. Please add a test for new behaviour. The saved file i
 <summary><b>What is recorded, and when it is saved</b></summary>
 
 - **Auction sales and purchases** come from the mail, so open your mailbox before you delete anything. Each mail counts once.
-- **Posted auctions** are recorded with quantity, price, deposit and duration.
+- **Posted auctions** are recorded with quantity, price, bid, deposit and duration, and gear with its item level, suffix and bonuses. When the game says that one was sold, cancelled or ran out, that is recorded too.
 - **Vendor trades** come from the change in your bags while the merchant is open. Repairs, flights, training and postage are recorded as you pay.
 - **The bank** is read while it is open and remembered after that. On Retail the Warband bank and its gold are recorded too.
 - **Also saved:** vendor prices the game shows, your disenchant results, professions, faction, server type and region.

@@ -35,7 +35,7 @@
 -- app checks its chances against your results); the disenchant value in tooltips from the app's data.
 -- 0.14.2: the addon is split into modules, one file per job, listed in PriceHead.toc in the order they load:
 --   Core (the shared helpers, the one event frame and ns.On), Holdings (bags, bank, mail items, professions), Gold (each day's gold), Book (the sums of a period), Ledger (auction
---   mail, vendors, repairs, flights, trainers), Save (the save button and the sync), Scan (the live prices and the full
+--   mail, vendors, repairs, flights, trainers), Lots (a posted piece's version, when a lot was sold), Save (the save button and the sync), Scan (the live prices and the full
 --   scan of the auction house), Disenchant, Tooltip (the item lines and the profession window), Slash (/ph).
 --   Every file starts "local _, ns = ..." (the game gives each file the addon's name and ONE table shared by all of them).
 --   A module listens to an event with ns.On(event, fn); the handlers of one event run in the order they subscribed: the
@@ -109,12 +109,15 @@ function ns.Noted()
   newN = newN + 1
   if ns.afterLog then ns.afterLog() end        -- set by Save.lua
 end
--- `where` (0.18.0, `ap` only): the auction house the line happened at, "Horde", "Alliance" or "Neutral", as a 10th field;
--- `auction` (0.20.0, `ap` only): the auction id the game gave the post, an 11th field after `where`
-local function append(kind, itemId, name, qty, a, b, c, where, auction)
+-- What follows c stands after the character, up to the first nil: of `ap` the auction house it happened at (0.18.0: "Horde",
+-- "Alliance" or "Neutral") and the auction id the game gave the post (0.20.0); of the lines of Lots.lua what they say more
+local function append(kind, itemId, name, qty, a, b, c, ...)
   local f = { now(), kind, itemId or 0, clean(name), qty or 0, math.floor(a or 0), math.floor(b or 0), math.floor(c or 0), char }
-  if where then f[#f + 1] = clean(where) end
-  if where and type(auction) == "number" and auction > 0 then f[#f + 1] = math.floor(auction) end
+  for i = 1, select("#", ...) do
+    local v = select(i, ...)
+    if v == nil then break end
+    f[#f + 1] = type(v) == "number" and math.floor(v) or clean(v)
+  end
   ns.Named(function()
     f[9] = char
     local log = DB.log

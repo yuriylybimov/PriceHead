@@ -32,6 +32,7 @@ PriceHeadDB = {
   -- 0.23.0: region = "us" | "kr" | "eu" | "tw" | "cn": top level, from GetCurrentRegion at login. Missing when the game
   -- does not say or the number is unknown. It keeps same-named realms of two regions apart (Ragnaros in EU and US).
   -- An old file gains both at the next login.
+  sold = {...},   -- ignore: the sold lots of the list of own auctions already logged (`ls`), two days at most
   seen = { [dedupe key] = ts }, seenN = { [dedupe key] = n },   -- the addon's own bookkeeping, ignore: auction mails logged and not taken yet
   takes = {...}, inbox = {...},   -- 0.28.2, ignore too: mails just clicked, and since when each has shown its days left
   savedAt = ts,                         -- 0.4.0: when the game last wrote this file (set at logout / reload)
@@ -158,6 +159,8 @@ PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU"
 | `rp` / `tx` / `tr` | repair / flight / trainer | 1 | copper paid | 0 | 0 |
 | `ae` / `ac` (0.14.0) | auction back unsold: expired / cancelled (the mail with the item) | units | 0 | 0 | when the mail was sent (estimated from its days left; an auction house mail lasts 30 days) |
 | `ap` | auction posted by the character | units | price per unit | deposit | duration in hours (then a 10th field, 0.18.0: the house) |
+| `lp` (not sent yet) | a piece posted, its bid and version, right after its `ap` (below) | units | bid per unit | buyout per unit | duration in hours |
+| `ls` / `lc` / `lx` (not sent yet) | a lot sold / cancelled / run out, as far as the game told it by its id (below) | units, 0: not said | how it is known: 1 the game's message, 2 the list of own auctions, 3 the mail | copper, 0: not said | a moment, 0: none |
 | `mb` (0.25.0) | the mailbox when it closed: item 0, no name | mails shown | mails on the server (shown + waiting; over 50 the game shows 50) | gold of the player's logged sales in it | 1: that gold is certain, 0: do not use it |
 
 A `vb` may be a buyback: the same character sold that item to a vendor at that very price among its last twelve such sales (those of
@@ -166,6 +169,21 @@ window and the app then count neither line (tests/buyback_examples.json); the lo
 
 * 0.29.0: gear, decor and the like (`PostItem`) are sold one by one, so a post of n pieces is n `ap` lines of one unit, each with its auction id (pieces that left the bags and whose id never came are one line without an id). Up to 0.28.2 it was one line with the first id, and the next post could carry the id of the second piece.
 * `ap` is written after the game confirms the post (`AUCTION_HOUSE_AUCTION_CREATED`), for posts made through any window (ours or Blizzard's): item, quantity, price and duration come from the arguments of `C_AuctionHouse.PostCommodity` / `PostItem` (for an item, the buyout per unit), the deposit from the game's own calculation. Hours are 2/8/24 on Forever and 12/24/48 on Retail. Unit price 0 means no buyout (a bid-only item auction). A post the game turns down writes nothing (a pending post is dropped after 60 s). Since 0.18.0 the line ends with a 10th field after the character: the auctioneer's side when it was posted, `Horde`, `Alliance` or `Neutral` (the neutral auction house); lines without it are older.
+* Up to 0.32.1 a lot with a bid and no buyout had its bid as the unit price of `ap`. After that it is 0, and the bid is in `lp`.
+* `lp`: after the character come `|house|auction id|level|suffix|version`. Only what is sold piece by piece (`PostItem`); goods sold by
+  quantity have no bid and no version, their `ap` says all. 0 is no bid or no buyout. The auction id is empty when the game gave none.
+* `ls`, `lc`, `lx`: after the character come `|auction id`, and for 2 and 3 `|level|suffix|version`. The id joins them to `ap` / `lp`.
+  Item 0 and an empty name: the game named only the id. What the third number (`c`) is: for 2 when the gold of the sale comes (the list
+  says how long it is still on its way), for 3 when the mail was sent, for 1 nothing (the line's own time is the moment). `b`, for 2 only: the buyout the
+  list says, else the bid.
+* One sale may have both an `ls` of 1 and of 2, and its `as` once the mail is read: never add them up. Goods are sold in parts, so
+  several `ls` of one id are several sales. A lot sold while the player was away has no `ls`: the money is an hour on its way, then
+  the list does not show it. Then only the hour in which the id left the auction house (Blizzard's data) tells it.
+* When a sale's mail was sent cannot be known: its days left count from the moment the player looks. Of `ae` / `ac` it can.
+* `level`: the item level, empty when the client did not say. `suffix`: the suffix field of the link (the old kind), 0 none; a suffix of
+  WoW Forever and Retail today is a bonus id. `version`: `b<bonus ids>:m<modifier>-<value>.…`, sorted, or `p<species>-<level>-<quality>`
+  of a caged pet; empty for a plain item. All three empty: the game gave no link. Who made the piece is never written.
+* A new thing to say about a lot is a new kind of line, never a field more on `as`, `ap`, `ae`, `ac`: the app drops such a line whole.
 * `mv` is written once the gold has really changed by that sum: a mail to or from an own character (its postage, an expense, is in the same line), cash on
   delivery between them (then there is no `cb`), gold put into or taken from the Warband bank. An own character is one that `chars` has:
   it has been in the game with the addon, on this account. A name that is not surely one (a bare first name in WoW Forever, a bare name of

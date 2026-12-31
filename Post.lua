@@ -35,6 +35,12 @@ local function nameOf(loc, id)
   return ns.itemName(id)
 end
 
+local function linkOf(loc)
+  local fn = C_Item and C_Item.GetItemLink
+  local ok, link = pcall(fn or tostring, loc)
+  return fn and ok and type(link) == "string" and link or nil
+end
+
 local function idOf(loc)
   local fn = C_Item and C_Item.GetItemID
   if fn then local ok, id = pcall(fn, loc); if ok and type(id) == "number" then return id end end
@@ -44,7 +50,9 @@ local function idOf(loc)
 end
 
 local function write(p, qty, deposit, auction)
-  ns.Log("ap", p.id, p.name, qty, p.price, deposit, p.hours, p.house, auction or nil)
+  auction = auction and auction > 0 and auction or nil
+  ns.Log("ap", p.id, p.name, qty, p.price, deposit, p.hours, p.house, auction)
+  if p.kind == "i" and ns.Lots then ns.Lots.posted(p, qty, auction) end      -- its bid and version
 end
 local function deposit(p, from, to)      -- of the lots from + 1 .. to; all the parts together are the whole deposit
   return math.floor(p.deposit * to / p.of) - math.floor(p.deposit * from / p.of)
@@ -67,8 +75,9 @@ local function prune()
   while pending[1] and pending[1].at < cutoff do drop() end
 end
 
--- kind "c": commodity (unit price), "i": item (buyout per unit, like Auctionator)
-local function note(kind, loc, duration, qty, price)
+-- kind "c": commodity (unit price), "i": item (bid and buyout per unit, like Auctionator). A lot with a bid alone has the price 0:
+-- up to 0.32.1 its bid stood there, as if somebody could have bought it for that
+local function note(kind, loc, duration, qty, price, bid)
   prune()
   local id = idOf(loc)
   if not id then ns.Dbg("ap: no item id"); return end
@@ -91,6 +100,7 @@ local function note(kind, loc, duration, qty, price)
   end
   local side = UnitFactionGroup and UnitFactionGroup("npc")
   pending[#pending + 1] = { at = ns.now(), id = id, have = have, name = nameOf(loc, id), qty = qty, price = price or 0,
+    kind = kind, bid = bid or 0, link = kind == "i" and linkOf(loc) or nil,
     deposit = deposit, hours = hours, house = side or "Neutral", of = kind == "i" and qty or 1, lots = kind == "i" and qty or 1, done = 0 }
 end
 
@@ -99,7 +109,7 @@ if C_AuctionHouse and hooksecurefunc then
     ns.safe(note, "c", loc, duration, qty, unitPrice)
   end)
   hooksecurefunc(C_AuctionHouse, "PostItem", function(loc, duration, qty, bid, buyout)
-    ns.safe(note, "i", loc, duration, qty, buyout or bid)
+    ns.safe(note, "i", loc, duration, qty, buyout, bid)
   end)
 end
 

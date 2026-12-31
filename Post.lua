@@ -50,8 +50,7 @@ local function idOf(loc)
 end
 
 local function write(p, qty, deposit, auction)
-  auction = auction and auction > 0 and auction or nil
-  ns.Log("ap", p.id, p.name, qty, p.price, deposit, p.hours, p.house, auction)
+  ns.Log("ap", p.id, p.name, qty, p.price, deposit, p.hours, p.house, auction or nil)
   if p.kind == "i" and ns.Lots then ns.Lots.posted(p, qty, auction) end      -- its bid and version
 end
 local function deposit(p, from, to)      -- of the lots from + 1 .. to; all the parts together are the whole deposit

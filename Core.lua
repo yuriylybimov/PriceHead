@@ -109,15 +109,12 @@ function ns.Noted()
   newN = newN + 1
   if ns.afterLog then ns.afterLog() end        -- set by Save.lua
 end
--- What follows c stands after the character, up to the first nil: of `ap` the auction house it happened at (0.18.0: "Horde",
--- "Alliance" or "Neutral") and the auction id the game gave the post (0.20.0); of the lines of Lots.lua what they say more
-local function append(kind, itemId, name, qty, a, b, c, ...)
+-- `where` (0.18.0, `ap` only): the auction house the line happened at, "Horde", "Alliance" or "Neutral", as a 10th field;
+-- `auction` (0.20.0, `ap` only): the auction id the game gave the post, an 11th field after `where`
+local function append(kind, itemId, name, qty, a, b, c, where, auction)
   local f = { now(), kind, itemId or 0, clean(name), qty or 0, math.floor(a or 0), math.floor(b or 0), math.floor(c or 0), char }
-  for i = 1, select("#", ...) do
-    local v = select(i, ...)
-    if v == nil then break end
-    f[#f + 1] = type(v) == "number" and math.floor(v) or clean(v)
-  end
+  if where then f[#f + 1] = clean(where) end
+  if where and type(auction) == "number" and auction > 0 then f[#f + 1] = math.floor(auction) end
   ns.Named(function()
     f[9] = char
     local log = DB.log

@@ -1,5 +1,5 @@
 """What the log says of one lot beside `ap` and the mails (Lots.lua): its bid, buyout and version when posted, and its end by the
-auction id. Every such line is of a kind of its own: a reader that does not know it skips it, and the old lines stay as they were."""
+auction id. They are a list of their own (PriceHeadDB.lots): the log stays as it was, and nothing pushes the old trades out of it."""
 import unittest
 
 import run_tracker as R
@@ -9,7 +9,6 @@ AXE = '|cff1eff00|Hitem:9930::::::::27:1491:::1:12721::::::|h[Greater Mystic Wan
 MACE = '|cffa335ee|Hitem:222::::::::80:250::13:3:12043:6652:1520:2:40:2164:28:2734::::Player-1084-0ABCDEF1:|h[Mace]|h|r'
 OLD = '|cff1eff00|Hitem:100::::::1001::::::::::|h[Blade of the Bear]|h|r'
 PET = '|cff0070dd|Hbattlepet:1155:25:3:1400:260:280:0000000000000000|h[Anubisath Idol]|h|r'
-OLD_KINDS = {'as', 'ab', 'vs', 'vb', 'cb', 'rp', 'tx', 'tr', 'tp', 'ae', 'ac', 'ap', 'mb', 'mv', 'po'}
 
 
 class Lots(unittest.TestCase):
@@ -30,7 +29,9 @@ class Lots(unittest.TestCase):
         ''')
 
     def lines(self, *kinds):
-        return [ln.split('|') for ln in R.log(self.lua) if not kinds or ln.split('|')[1] in kinds]
+        """The lines of the log and of the lots together."""
+        lots = [self.lua.eval('PriceHeadDB.lots[%d]' % (i + 1)) for i in range(int(self.lua.eval('#(PriceHeadDB.lots or {})')))]
+        return [ln.split('|') for ln in R.log(self.lua) + lots if not kinds or ln.split('|')[1] in kinds]
 
     def post(self, item_id, name, link, args, auction=7, level=None):
         put = self.lua.eval('function(id, name, link, level) _slots[1] = { [1] = { id = id, n = 5, name = name, link = link } }; _levels[link or ""] = level end')
@@ -84,7 +85,7 @@ class Lots(unittest.TestCase):
         self.g.fire('AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION', 5, 'Your auction of Mace has expired.', 79)
         got = self.lines('ls', 'lx')
         self.assertEqual([[ln[1], ln[3], ln[5], ln[7], ln[9]] for ln in got],
-                         [['ls', 'Wand of Healing', '1', '0', '77'], ['ls', '', '1', '0', ''], ['lx', 'Mace', '1', '0', '79']])
+                         [['ls', 'Wand of Healing', '1', '0', '77'], ['ls', 'Something else', '1', '0', ''], ['lx', 'Mace', '1', '0', '79']])
         self.assertEqual(got[0][0], str(int(self.lua.eval('_t'))))
 
     SOLD = '{ auctionID = %d, itemKey = { itemID = 9930, itemLevel = 28 }, itemLink = "' + AXE + '", status = 1, quantity = %d, timeLeftSeconds = %s, buyoutAmount = 5000 }'
@@ -95,7 +96,7 @@ class Lots(unittest.TestCase):
         money = int(self.lua.eval('_t')) + 3000
         line = self.lines('ls')[0]
         self.assertEqual(line[2:8], ['9930', 'Greater Mystic Wand of Healing', '1', '2', '5000', str(money)])
-        self.assertEqual(line[9:], ['77', '28', '0', 'b12721'])
+        self.assertEqual(line[9:], ['77', '28', '0', 'b12721', '0'])
         self.own([self.SOLD % (77, 1, 2900)], wait=100)
         R.load_addon(self.lua)                                   # a /reload
         self.g.fire('ADDON_LOADED', 'PriceHead')
@@ -113,6 +114,44 @@ class Lots(unittest.TestCase):
         self.own([self.SOLD % (77, 5, 2990), self.SOLD % (77, 5, 2990), self.SOLD % (77, 5, 3600)], wait=10)
         self.assertEqual(len(self.lines('ls')), 3)
 
+    GOODS = '{ auctionID = 77, itemKey = { itemID = 2770 }, status = 1, quantity = 5, timeLeftSeconds = %s, buyoutAmount = 450 }'
+
+    def test_what_tells_a_sale_seen_again_from_a_new_one(self):
+        piece = self.SOLD.replace('%d, itemKey', '77, itemKey').replace('quantity = %d', 'quantity = 1')
+        for name, first, wait, then, want in (
+                ('a piece is sold once, whatever the time says', [piece % 3000], 1200, [piece % 3000], 1),
+                ('a piece whose time was not told at first', [piece % 'nil'], 10, [piece % 3000], 1),
+                ('goods: the old answer of the server again', [self.GOODS % 3000], 1200, [self.GOODS % 3000], 1),
+                ('goods: the time was not told at first', [self.GOODS % 'nil'], 10, [self.GOODS % 3000], 1),
+                ('goods: the first part is paid, another came', [self.GOODS % 3600], 3700, [self.GOODS % 300], 2)):
+            with self.subTest(name):
+                self.setUp()
+                self.own(first)
+                self.own(then, wait)
+                self.assertEqual(len(self.lines('ls')), want)
+
+    def test_the_new_part_keeps_its_own_time(self):
+        self.own([self.GOODS % 3600])
+        now = int(self.lua.eval('_t'))
+        self.own([self.GOODS % 3690, self.GOODS % 3590], wait=10)
+        self.assertEqual([int(ln[7]) for ln in self.lines('ls')], [now + 3600, now + 3700])
+
+    def test_a_piece_waits_two_looks_for_its_link(self):
+        bare = (self.SOLD % (77, 1, 3000)).replace('itemLink = "%s"' % AXE, 'itemLink = nil')
+        self.own([bare])
+        self.assertEqual(self.lines('ls'), [])
+        self.lua.execute('_t = _t + 2; _own = { %s }; run_timers()' % (self.SOLD % (77, 1, 2998)))
+        self.assertEqual([ln[12] for ln in self.lines('ls')], ['b12721'])
+        self.own([bare.replace('77', '78')], wait=10)
+        self.g.fire('AUCTION_HOUSE_CLOSED')                      # no other look will come
+        self.assertEqual([ln[9] for ln in self.lines('ls')], ['77', '78'])
+
+    def test_a_lot_run_out_told_twice_is_one_line_and_a_token_is_none(self):
+        self.g.fire('AUCTION_HOUSE_AUCTIONS_EXPIRED', 79)
+        self.g.fire('AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION', 5, 'Your auction of Mace has expired.', 79)
+        self.own([self.SOLD % (0, 1, 3000)])
+        self.assertEqual([ln[1] for ln in self.lines()], ['lx'])
+
     def test_the_list_is_read_once_for_a_burst_of_updates_and_the_last_one_is_not_lost(self):
         self.own([self.ACTIVE])
         self.own([self.SOLD % (77, 1, 3000)])
@@ -124,6 +163,12 @@ class Lots(unittest.TestCase):
         self.own([self.SOLD % (77, 1, 3000)])
         self.own([self.SOLD % (78, 1, 3000)], wait=3 * 86400)
         self.assertEqual(int(self.lua.eval('#PriceHeadDB.sold')), 1)
+
+    def test_only_the_newest_lots_are_kept_and_the_log_loses_nothing(self):
+        self.lua.execute('PriceHeadDB.lots = {}; for i = 1, 21000 do PriceHeadDB.lots[i] = "1|lc|0||0|1|0|0|x|" .. i end; PriceHeadDB.log = { "1|rp|0||1|5|0|0|x" }')
+        self.g.fire('AUCTION_CANCELED', 77)
+        self.assertEqual([int(self.lua.eval('#PriceHeadDB.lots')), int(self.lua.eval('#PriceHeadDB.log'))], [20000, 1])
+        self.assertTrue(self.lua.eval('PriceHeadDB.lots[20000]').endswith('|77'))
 
     # ---------------------------------------------------- back
     def test_a_cancelled_lot_by_its_id(self):
@@ -165,7 +210,8 @@ class Lots(unittest.TestCase):
         self.post(9930, 'Wand', AXE, 'PostItem(%s, 3, 1, 4000, 5000)')
         self.own([self.SOLD % (7, 1, 3000)])
         self.g.fire('AUCTION_CANCELED', 7)
-        self.assertEqual({ln[1] for ln in self.lines()} - OLD_KINDS, {'lp', 'ls', 'lc'})
+        self.assertEqual({ln.split('|')[1] for ln in R.log(self.lua)}, {'ap'})
+        self.assertEqual({ln[1] for ln in self.lines()}, {'ap', 'lp', 'ls', 'lc'})
         self.assertEqual([len(ln) for ln in self.lines('ap')], [11])
         self.assertEqual(self.lua.eval('PriceHeadDB.err'), None)
         ns = R.load_addon(self.lua)

@@ -8,9 +8,17 @@ The short text for the CurseForge file is docs/releases/<version>.md. -->
 
 ## Unreleased
 
+### Added
+
+- PriceHead records the version of each piece you post (item level, suffix, bonuses), and when the game says that one of your auctions was sold, cancelled or ran out. It is kept in your own file.
+
 ### Changed
 
 - When a scan is interrupted, the chat says so, and when the next one can start. Closing the auction house too early used to end it without a word.
+
+### Fixed
+
+- An auction with a bid and no buyout is recorded without a price. The bid used to be written as the buyout.
 
 ## 0.32.1 – 2026-12-29
 

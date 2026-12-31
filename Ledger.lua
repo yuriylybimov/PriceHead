@@ -380,7 +380,9 @@ local function record(mail)
     Log("ab", id, name, count or 0, mail.price, 0, 0)
   elseif invoiceType == "expired" or invoiceType == "cancelled" then
     -- c: when the mail was sent (an auction house mail lasts 30 days), so the app can find the lot that left then
-    Log(invoiceType == "expired" and "ae" or "ac", id, name, count or 1, 0, 0, math.max(0, math.floor(mail.expiry - 30 * 86400)))
+    local sent = math.max(0, math.floor(mail.expiry - 30 * 86400))
+    Log(invoiceType == "expired" and "ae" or "ac", id, name, count or 1, 0, 0, sent)
+    if ns.Lots then ns.Lots.back(invoiceType == "expired", id, name, count or 1, sent, GetInboxItemLink and GetInboxItemLink(i, 1)) end
   end
 end
 

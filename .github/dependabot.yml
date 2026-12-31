@@ -1,0 +1,11 @@
+version: 2
+# The actions are named by their commits (a tag can be moved to other code), so their updates come only with these: once
+# a month, one pull request. It reads the version in the comment beside the commit and raises both.
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']

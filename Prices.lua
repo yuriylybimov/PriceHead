@@ -257,7 +257,7 @@ local function shown()
 end
 
 -- 0.32.0 (owner, 28 Dec 2026): does this data know of any sale a day, and of any units on sale? A house whose sales are not
--- counted yet (Forever in the US) has none, and no screen promises them. The lines of PriceHead Data are searched as text: its items
+-- counted (Retail in the US) has none, and no screen promises them. The lines of PriceHead Data are searched as text: its items
 -- are cut out one at a time. Asked once of the same prices.
 local SALE = "\n%d+,[^,\n]*,[^,\n]*,[^,\n]*,[^,\n]*,[^,\n]*,[%d.]*[1-9]"
 local UNITS = "\n%d+,[^,\n]*,[^,\n]*,[%d.]*[1-9]"

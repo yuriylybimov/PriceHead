@@ -378,12 +378,28 @@ class Prices(unittest.TestCase):
             self.assertEqual(self.lines(14121, GERMAN)[0], want)
 
     def test_a_house_whose_sales_are_not_counted_yet_says_so(self):
-        """Forever in the US, 28 Dec 2026: the last field of every line is empty. Never by one item: a sale anywhere is enough."""
+        """Retail in the US: the last field of every line is empty. Never by one item: a sale anywhere is enough."""
         for items, sales, units in (('\n2589,50,,12,1,,\n2770,125,120,300,3,-4,12.5\n', True, True), ('\n2589,50,,12,1,,0\n2770,125,120,0,3,-4,\n', False, True),
                                     ('\n2770,125,120,300,3,-4,0.05\n', True, True), ('\n2770,125,120,,3,-4,\n2589,50,,0,1,7,\n', False, False)):
             with self.subTest(items):
                 self.boot(SHARED % NOW, prices('forever', '"pvp"', 'Horde #113', items, 'Horde'))
                 self.assertEqual((self.lua.eval('ns.Tooltip.hasSells()'), self.lua.eval('ns.Tooltip.hasListed()')), (sales, units))
+
+    def test_forever_in_the_us_has_its_sales_a_day(self):
+        """30 Dec 2026: lines of the night's us_pvp_Horde.lua as they are. Until then nothing was counted there."""
+        items = '\n2589,20,18,8816,3,-17,1661.4\n2592,236,213,13222,3,15,2104.6\n2770,314,310,5077,3,0,752.6\n'
+        us = prices('forever', '"pvp"', 'Horde #113', items, 'Horde', region='us').replace('region = "EU"', 'region = "US"')
+        self.boot(SHARED % NOW, HORDE, us, before='_region = 1')
+        self.assertTrue(self.lua.eval('ns.Tooltip.hasSells()'))                  # the column "Sells a day" and its switch stand on it
+        self.assertEqual(self.lines(2592)[1], ('PH Sells', '2,104+/day · 13,222 listed'))
+        self.assertEqual(self.price(2770), 314)                                  # never the EU's house of the same number
+
+    def test_retail_in_the_us_says_only_how_many_are_listed(self):
+        us = [prices('retail', where, name, items, region='us') for where, name, items in
+              (('{11}', 'Tichondrius', '\n25,100000000,100000000,1,,,\n37,31055500,31055500,1,,0,\n'), ('true', 'Commodities', '\n2592,1000,900,141494,,,\n'))]
+        self.boot(SHARED.replace('"forever"', '"retail"') % NOW, *us, before='_region = 1; ' + self.RETAIL % 11)
+        self.assertFalse(self.lua.eval('ns.Tooltip.hasSells()'))
+        self.assertIn(('PH Sells', '141,494 listed'), self.lines(2592))
 
     def test_old_prices_are_not_shown(self):
         self.boot(SHARED % NOW, prices('forever', '"pvp"', 'Horde #113', '\n2770,125,120,300,,,\n', 'Horde', at=NOW - 3 * 86400))

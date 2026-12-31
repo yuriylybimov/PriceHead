@@ -117,7 +117,7 @@ class ItemTooltip(unittest.TestCase):
         self.assertFalse([l for l in self.lines(2770) if l[0] == 'PH Sells'])
 
     def test_a_house_without_any_sale_a_day_says_only_how_many_are_listed(self):
-        """Owner, 28 Dec 2026: the sales of Forever in the US are not counted yet; the switch stays the same one."""
+        """Owner, 28 Dec 2026: the sales of Retail in the US are not counted; the switch stays the same one."""
         self.app_data()
         self.run_('PriceHeadAppData["items"] = {[2770] = {12550, 11000, 1300, 3}, [2589] = {50, 49, nil, 0}}')
         self.assertIn(('PH Sells', '1,300 listed'), self.lines(2770))

@@ -78,12 +78,12 @@ Prices come with the addon and are updated on CurseForge daily. They are taken f
 |---|---|---|
 | Regions | EU, US | EU, US |
 | Auction houses | All realms | Horde and Alliance on PvP, Normal, RP and RP-PvP |
-| Sales a day | EU | EU |
+| Sales a day | EU | EU, US |
 | Not covered | Other regions | Hardcore, other regions |
 
 - **Your own scan.** When you open the auction house, PriceHead scans it, at most once every 15 minutes. Keep it open until the chat says the scan is done.
 - **Old prices.** A price shows its age. Bundled prices older than 14 days are hidden, so keep the addon updated.
-- **Sales a day are an estimate.** Only units known to be bought are counted, so real sales may be higher. In the US you see how many are listed instead.
+- **Sales a day are an estimate.** Only units known to be bought are counted, so real sales may be higher. On US Retail realms you see how many are listed instead.
 - **Not covered?** You still get prices from your own scans, without the 24-hour change and sales a day.
 
 A price is a guide, not a promise that your item will sell for it.

@@ -49,7 +49,7 @@ Pick a recipe in the profession window. Its cost and profit appear under the rea
 - **Retail:** EU and US realms
 - **WoW Forever:** EU and US, both factions, on PvP, Normal, RP and RP-PvP. Hardcore is not covered yet
 
-Sales per day are available in the EU only. In the US you see how many are listed.
+Sales per day: WoW Forever in the EU and US, Retail in the EU. On US Retail realms you see how many are listed.
 
 Prices are updated daily. Keep the addon updated, because prices older than 14 days are hidden. PriceHead also scans the auction house when you open it, at most once every 15 minutes. If your auction house isn't covered, you still get prices from your own scans.
 

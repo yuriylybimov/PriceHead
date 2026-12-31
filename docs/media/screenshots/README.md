@@ -15,7 +15,7 @@ GitHub's README and the CurseForge gallery use the same files. Save them here un
 
 ## How to take them
 
-- Use an EU character: the US has no sales a day. WoW Forever has no Warband bank and no battle pets, so those come from Retail.
+- On Retail, use an EU character: US Retail realms have no sales a day. WoW Forever has them in the EU and US, but no Warband bank and no battle pets, so those come from Retail.
 - Open the bank and wait for an auction house scan first, so the prices are fresh.
 - Keep the same UI scale and the same window size in every shot. Double-click the corner of the window for its usual size.
 - Hide other addons and close other windows. Pick a dark, quiet place in the game as the background.

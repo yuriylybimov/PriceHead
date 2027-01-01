@@ -6,7 +6,7 @@ What changed for players in each version, newest first.
 Added, Changed, Fixed, Update notes. One change is one short line, about what the player sees. No file or function names.
 The short text for the CurseForge file is docs/releases/<version>.md. -->
 
-## Unreleased
+## 0.33.0 – 2027-01-02
 
 ### Added
 

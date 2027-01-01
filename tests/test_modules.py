@@ -29,11 +29,12 @@ class Toc(unittest.TestCase):
         listed = toc_lua()
         self.assertEqual(len(listed), len(set(listed)), 'a file is listed twice')
         self.assertEqual({name for name in listed if not name.startswith('UI/')}, on_disk - ui)
-        self.assertIn({name for name in listed if name.startswith('UI/')}, (set(), ui - {'UI/KitPreview.lua'}))
+        self.assertIn({name for name in listed if name.startswith('UI/')}, (set(), ui - {'UI/KitPreview.lua', 'UI/KitTrial.lua'}))
 
     def test_the_package_leaves_out_the_preview_and_nothing_else_of_the_window(self):
         ignored = (ROOT / '.pkgmeta').read_text(encoding='utf-8').splitlines()
         self.assertIn('  - UI/KitPreview.lua', ignored)
+        self.assertIn('  - UI/KitTrial.lua', ignored)
         self.assertNotIn('  - UI', ignored)
         self.assertNotIn('  - Media', ignored)
 

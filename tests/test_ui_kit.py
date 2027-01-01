@@ -315,7 +315,10 @@ class Media(unittest.TestCase):
         named = set(re.findall(r'"([\w-]+\.ttf)"', code)) - {'2002.ttf'}
         named |= {f'{n}.tga' for n in re.findall(r'"(Top10|Foot10|Base10|Bar|Block|Close|Sign|Knob|Tick|Find|Down|Grip|Fill10|Line10|Fill13|Fill11|Fill3|Line3)\b', code)}
         named |= {f'{kind}{r}.tga' for r in re.findall(r'panel\(\w+, (\d+)', code) for kind in ('Fill', 'Line')}
-        self.assertEqual({p.name for p in (ROOT / 'Media').iterdir() if p.name[0] != '.'}, named | {'OFL.txt'})
+        trial = (ROOT / 'UI/KitTrial.lua').read_text(encoding='utf-8')          # until its pictures move into the kit
+        named |= {f'{n}.tga' for n in re.findall(r'"([A-Z][a-z]+\d*)(?:\.tga)?"', trial) if (ROOT / f'Media/{n}.tga').is_file()}
+        named |= {f'Onest-{n}.ttf' for n in ('Semi', 'Caps') if f'"{n}"' in trial}
+        self.assertEqual({p.name for p in (ROOT / 'Media').iterdir() if p.name[0] != '.'}, named | {'OFL.txt', 'LUCIDE.txt'})
 
     def test_textures_are_what_the_game_reads(self):
         """A wrong format shows as a green square in the game, without an error."""

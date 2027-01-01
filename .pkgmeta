@@ -4,6 +4,7 @@ ignore:
   - tests
   - docs
   - UI/KitPreview.lua
+  - UI/KitTrial.lua
   - .github
   - requirements-dev.txt
   - CHANGELOG.md

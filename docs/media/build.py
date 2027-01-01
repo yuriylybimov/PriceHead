@@ -3,7 +3,8 @@
     uv run --no-project --python 3.13 --with fonttools==4.60.1 --with pillow==12.0.0 docs/media/build.py
 
 The font comes from Google Fonts at a fixed commit and is checked by its hash. Everything else is drawn here, but the
-logo (sign.png beside this file, our own)."""
+logo (sign.png beside this file, our own). Of the icons below the gear and the speech bubble are Lucide's (ISC, its licence goes
+into Media/ too); the other lines are our own, in its manner; the last is the mark of Patreon."""
 import hashlib
 import struct
 import urllib.request
@@ -11,6 +12,8 @@ from io import BytesIO
 from pathlib import Path
 
 from fontTools import subset
+from fontTools.pens.recordingPen import RecordingPen
+from fontTools.svgLib.path import parse_path
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from PIL import Image, ImageDraw
@@ -20,6 +23,8 @@ MEDIA = HERE.parents[1] / 'Media'
 SOURCE = 'https://raw.githubusercontent.com/google/fonts/4c1db3aec83c67dd223dd82a68c039cab30917a9/ofl/onest/'
 SHA = {'Onest%5Bwght%5D.ttf': '966c5c29b4755da84b6854d5c21dd4eaa2420225d0e9874de602de176d4a9f31',
        'OFL.txt': '071195d8806e226faeee60259c28ca67b458227af5195a73f5cfcab06e3003bc'}
+LUCIDE = 'https://raw.githubusercontent.com/lucide-icons/lucide/0.460.0/LICENSE'
+LUCIDE_SHA = '1e7290b35280a048667bbf0ebabac1c7fd52a75300e8b2946ac165715997f2bc'
 TEXT = [*range(0x20, 0x7F), *range(0xA0, 0x180), *range(0x400, 0x460), 0x490, 0x491,           # Latin, Cyrillic
         *range(0x2010, 0x2016), *range(0x2018, 0x201F), 0x2022, 0x2026, 0x2039, 0x203A, 0x2116, 0x2212]
 DIGITS = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine')
@@ -28,10 +33,31 @@ TRACKING = 25              # of 1000: the mock-up's letter-spacing .025em, which
 SMOOTH = 8                 # shapes are drawn this many times larger
 
 
-def fetch(name):
-    data = urllib.request.urlopen(SOURCE + name, timeout=60).read()
-    if hashlib.sha256(data).hexdigest() != SHA[name]:
-        raise SystemExit(f'{name}: not the file this script was written for')
+# 24 x 24, as the app's site draws them: the lines, and how thick they are
+LINES = {
+    'Gold': ('M3 21h18M6 17v-5M12 17V4M18 17V9', 1.8),
+    'Bag': ('M5 8h14l1 12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM8.5 11V7a3.5 3.5 0 0 1 7 0v4', 1.8),
+    'Book': ('M5 4.5h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3zM9 9h6M9 13h6', 1.8),
+    'Gear': ('M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 '
+             '0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 '
+             '0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-'
+             '.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-'
+             '.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z', 1.8),
+    'Info': ('M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 11v5.5M12 7.6v.1', 1.8),
+    'Screen': ('M4 5h16v14H4zM4 9.500h16', 1.9),
+    'Arrow': ('M6 15l6-6 6 6', 2.2),                                            # upside down for the other way
+}
+TALK = ('M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719z',
+        (7.6, 12), (12, 12), (16.4, 12))
+PATREON = ('M1033.05 324.45c-.19-137.9-107.59-250.92-233.6-291.7-156.48-50.64-362.86-43.3-512.28 27.2-181.1 85.46-237.99 272.66-240.11 '
+           '459.36-1.74 153.5 13.58 557.79 241.62 560.67 169.44 2.15 194.67-216.18 273.07-321.33 55.78-74.81 127.6-95.94 216.01-117.82 '
+           '151.95-37.61 255.51-157.53 255.29-316.38z')
+
+
+def fetch(url, sha):
+    data = urllib.request.urlopen(url, timeout=60).read()
+    if hashlib.sha256(data).hexdigest() != sha:
+        raise SystemExit(f'{url}: not the file this script was written for')
     return data
 
 
@@ -117,6 +143,57 @@ def grip(d):
         stroke(line, 2.6)(d)
 
 
+def outline(path, steps=24):
+    """The lines of an SVG path, its curves as many short ones."""
+    pen, lines = RecordingPen(), []
+    parse_path(path, pen)
+    for what, points in pen.value:
+        if what == 'moveTo':
+            lines.append([points[0]])
+        elif what == 'lineTo':
+            lines[-1].append(points[0])
+        elif what in ('curveTo', 'qCurveTo'):
+            ends = [lines[-1][-1], *points]
+            for i in range(1, steps + 1):
+                t, now = i / steps, ends
+                while len(now) > 1:
+                    now = [(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t) for (x1, y1), (x2, y2) in zip(now, now[1:])]
+                lines[-1].append(now[0])
+        elif what == 'closePath':
+            lines[-1].append(lines[-1][0])
+    return lines
+
+
+def drawn(path, width):
+    def draw(d):
+        for line in outline(path):
+            stroke(line, width)(d)
+    return draw
+
+
+def talk(d):
+    k = 32 * SMOOTH / 24
+    d.polygon([(x * k, y * k) for x, y in outline(TALK[0])[0]], fill=255)
+    for x, y in TALK[1:]:
+        d.ellipse(((x - 1.35) * k, (y - 1.35) * k, (x + 1.35) * k, (y + 1.35) * k), fill=0)
+
+
+def patreon(d):
+    k = 32 * SMOOTH / 1080
+    d.polygon([(x * k, y * k) for x, y in outline(PATREON)[0]], fill=255)
+
+
+def glow(w=256, h=128):
+    """The warm light over the top left corner: an ellipse 760 x 300 round a point 90 right of that corner and 40 over it, strongest there.
+    The texture is the part 850 x 260 of it that is on the window."""
+    light = Image.new('L', (w, h))
+    light.putdata([round(255 * max(0, 1 - (((x + .5) * 850 / w - 90) ** 2 / 760 ** 2 + ((y + .5) * 260 / h + 40) ** 2 / 300 ** 2) ** .5))
+                   for y in range(h) for x in range(w)])
+    white = Image.new('RGBA', (w, h), (255, 255, 255, 0))
+    white.putalpha(light)
+    return white
+
+
 def whole(form):
     """A form over the whole texture: "ellipse", or points of it as shares."""
     end = 16 * SMOOTH - 1
@@ -125,14 +202,26 @@ def whole(form):
 
 def main():
     MEDIA.mkdir(exist_ok=True)
-    data = fetch('Onest%5Bwght%5D.ttf')
+    data = fetch(SOURCE + 'Onest%5Bwght%5D.ttf', SHA['Onest%5Bwght%5D.ttf'])
     font(data, 400, 'Onest-Regular', TEXT)
     font(data, 500, 'Onest-Medium', TEXT)
     font(data, 400, 'Onest-Sum', SUMS, tracking=0)                                   # the large sums
     font(data, 400, 'Onest-Table', SUMS, columns=True)                               # the axis and the table
     font(data, 700, 'Onest-Mark', [ord(c) for c in 'PriceHead'])
-    (MEDIA / 'OFL.txt').write_bytes(fetch('OFL.txt'))
-    for radius, size in ((10, 32), (7, 16), (6, 16)):                               # window and cards, buttons, the hover card
+    font(data, 600, 'Onest-Semi', [*range(0x20, 0x7F), 0xB7, 0x2019])                # a page's name, the chosen row of the menu
+    font(data, 600, 'Onest-Caps', [0x20, 0x26, *range(0x41, 0x5B)], tracking=110)     # a group's name in the menu
+    (MEDIA / 'OFL.txt').write_bytes(fetch(SOURCE + 'OFL.txt', SHA['OFL.txt']))
+    (MEDIA / 'LUCIDE.txt').write_bytes(fetch(LUCIDE, LUCIDE_SHA))
+    for name, (path, width) in LINES.items():
+        tga(shape(32, drawn(path, width)), name)
+    tga(shape(32, talk), 'Talk')
+    tga(shape(32, patreon), 'Patreon')
+    tga(glow(), 'Glow')
+    tga(rounded(16, 4), 'Fill4')                                                    # a part of a switch of several
+    tga(rounded(16, 4, line=True), 'Line4')                                         # the rim of an item's icon
+    tga(rounded(32, 4.5), 'Icon')                                                   # cuts the corners of an item's icon
+    tga(rounded(8, 3, (True, False, False, True)), 'Edge3')                         # the strip of a chosen row
+    for radius, size in ((10, 32), (8, 32), (7, 16), (6, 16)):                      # window and cards, buttons, the hover card
         tga(rounded(size, radius), f'Fill{radius}')
         tga(rounded(size, radius, line=True), f'Line{radius}')
     tga(rounded(32, 11), 'Fill11')                                                  # a switch, 22 high

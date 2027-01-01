@@ -44,9 +44,11 @@ same bytes):
   Medium: Latin and Cyrillic, the mock-up's letter spacing (0.025 em) added to every letter, because the game has neither font
   features nor letter spacing. Sum: the large sums, digits only, with no added spacing. Table: digits of one width, for the axis and the
   table. Mark: Bold, only the letters of "PriceHead". Korean and Chinese letters come from the game's fonts.
+  Semi and Caps (600) are for a page's name and the menu: Latin only, never for a name from the game.
   Onest has no ▴ ▾: the sort arrow is a texture (`Down`, upside down for the other way).
 - **Textures:** TGA, 32 bit, not compressed, sides a power of two. Shapes are white and get their colour from `K.color`; `Fill10`, `Line10` and the
   like are a rounded panel and its 1 px border, the number is the radius, the corners are kept by `SetTextureSliceMargins`.
+- **Icons:** lines from Lucide (ISC licence, `Media/LUCIDE.txt`), drawn into white textures by the same command.
 - **Coins** are the game's own (`Interface\MoneyFrame\UI-GoldIcon` and its silver and copper), as high as the digits beside them.
 - A new or changed file is seen only after the game is restarted, not after `/reload`.
 
@@ -58,6 +60,8 @@ same bytes):
   It shows places, sizes and colours. How the game sets a line of text, smooths an edge or slices a texture is not known to it.
 - **In the game:** add `UI/Locale.lua`, `UI/Kit.lua` (when the `.toc` does not have them yet) and `UI/KitPreview.lua` to the end of `PriceHead.toc`
   in your working copy, restart the game, `/phkit`. The preview is never shipped.
+- **The trial of the new window:** `UI/KitTrial.lua`, the same way and the same command, alone; without the game `tests/render_kit.py --trial out.png`.
+  It goes once its parts are in the kit.
 
 ## Item tooltip lines (Tooltip.lua)
 Not part of the kit: they stand in the game's own tooltip, in the game's font.

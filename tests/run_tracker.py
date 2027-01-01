@@ -389,6 +389,7 @@ C_AuctionHouse.PostItem = function(loc, duration, qty, bid, buyout)             
   _ah.posts[#_ah.posts + 1] = { kind = "i", loc = loc, duration = duration, qty = qty, bid = bid, buyout = buyout }
   return _ah.needsConfirm or false
 end
+C_AuctionHouse.CancelAuction = function(auction) end
 -- answers every search the addon sent and still sends
 _ah.answered = 0
 function ah_answer_all()

@@ -195,6 +195,8 @@ fields are placed as in the log.
 * `lp` is only for what is sold piece by piece (`PostItem`); of goods sold by quantity `ap` says all. A bid or buyout of 0: none.
 * The auction id joins the lines to `ap` and `lp`; it is empty when the game gave none, and always for 3, whose mail is the `ac` / `ae` of the same
   second, item and units. An item of 0: the game named only the id. A plain piece, or one whose link was not there, has no line of 3.
+* `lc` 1 is written only for a lot the player cancelled less than a minute before: the game's `AUCTION_CANCELED` also comes for a lot
+  the player buys. `lx` 1 that came without a name is only for a lot with an `ap`.
 * One end can have several lines: a sale `ls` 1, `ls` 2 and later `as`; a cancelled piece `lc` 1, `lc` 3 and `ac`. They tell of
   one event: never add them up. Goods are sold in parts, so several `ls` 2 of one id are several sales.
 * The copper of `ls` 2 is as the game gives it; whether it is of a unit or of the whole part is not checked in the game yet. What was paid is in `as`.

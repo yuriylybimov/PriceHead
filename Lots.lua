@@ -66,7 +66,7 @@ local function nameIn(link)                       -- without the mark of a reage
   return name and name:gsub("%s*|A.-|a", "") or nil
 end
 
--- The two callers ask whether it is there: an addon updated while the game runs has this file only after a restart, not a /reload.
+-- The callers ask whether it is there: an addon updated while the game runs has this file only after a restart, not a /reload.
 local Lots = {}
 ns.Lots = Lots
 
@@ -80,6 +80,31 @@ function Lots.back(expired, id, name, qty, sent, link)
   local level, suffix, rest = version(link)
   if rest == "" and (suffix == "" or suffix == 0) then return end
   write(expired and "lx" or "lc", id, name, qty, MAIL, 0, sent, "", level, suffix, rest)
+end
+
+-- ---------------------------------------------------------------- whose lot it is
+-- Two of the game's events give only an id. AUCTION_CANCELED also comes for a lot the player buys (1 Jan 2027: two purchases, two
+-- cancels written), so a cancel counts only after the player's own. Whether the other comes for others' lots is not known: it
+-- counts for the lots of an `ap` only.
+local CANCELLING = 60                             -- seconds a cancel waits for its event; the game may have refused it
+local cancelled = {}                              -- auction id -> when the player cancelled it
+if C_AuctionHouse and C_AuctionHouse.CancelAuction and hooksecurefunc then
+  hooksecurefunc(C_AuctionHouse, "CancelAuction", function(auction)
+    ns.safe(function() if type(auction) == "number" then cancelled[auction] = ns.now() end end)
+  end)
+end
+
+local mine                                        -- the ids of every `ap`, read from the log at the first question
+function Lots.own(auction) if mine then mine[auction] = true end end
+local function isMine(auction)
+  if not mine then
+    mine = {}
+    for _, line in ipairs(DB.log or {}) do
+      local id = line:match("^%d+|ap|.*|(%d+)$")
+      if id then mine[tonumber(id)] = true end
+    end
+  end
+  return mine[auction]
 end
 
 -- ---------------------------------------------------------------- the game's message
@@ -106,9 +131,14 @@ ns.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(what, text, auction)
   local name = nameIn(text) or between(text, sold and ERR_AUCTION_SOLD_S or ERR_AUCTION_EXPIRED_S) or text
   if sold then write("ls", 0, name, 0, MESSAGE, 0, 0, auction or "") else out(auction, name) end
 end)
-ns.On("AUCTION_HOUSE_AUCTIONS_EXPIRED", function(auction) if given(auction) then out(auction, "") end end)
+ns.On("AUCTION_HOUSE_AUCTIONS_EXPIRED", function(auction)
+  if given(auction) and isMine(auction) then out(auction, "") end
+end)
 ns.On("AUCTION_CANCELED", function(auction)
-  if given(auction) then write("lc", 0, "", 0, MESSAGE, 0, 0, auction) end
+  local at = given(auction) and cancelled[auction]
+  if not at then return end
+  cancelled[auction] = nil
+  if ns.now() - at <= CANCELLING then write("lc", 0, "", 0, MESSAGE, 0, 0, auction) end
 end)
 
 -- ---------------------------------------------------------------- the list of the player's own auctions

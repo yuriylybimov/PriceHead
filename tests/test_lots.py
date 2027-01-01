@@ -41,6 +41,9 @@ class Lots(unittest.TestCase):
         self.g.fire('AUCTION_HOUSE_AUCTION_CREATED', auction)
         self.g.fire('BAG_UPDATE_DELAYED')
 
+    def cancel(self, auction):
+        self.lua.eval('C_AuctionHouse').CancelAuction(auction)
+
     def own(self, rows, wait=0):
         self.lua.execute('_t = _t + %d; _own = { %s }' % (wait, ', '.join(rows)))
         self.g.fire('OWNED_AUCTIONS_UPDATED')
@@ -81,7 +84,8 @@ class Lots(unittest.TestCase):
         """A sale's mail tells no time: its 30 days begin when the player looks (31 Dec 2026: 61 sales of a night, one minute)."""
         self.g.fire('AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION', 4, 'A buyer has been found for your auction of Wand of Healing.', 77)
         self.g.fire('AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION', 4, 'Something else', None)
-        self.g.fire('AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION', 2, 'You won an auction for Wand', 78)
+        for what in (0, 1, 2, 3):                                # others' lots: a bid placed, the lot removed, won, outbid
+            self.g.fire('AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION', what, 'Wand', 78)
         self.g.fire('AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION', 5, 'Your auction of Mace has expired.', 79)
         got = self.lines('ls', 'lx')
         self.assertEqual([[ln[1], ln[3], ln[5], ln[7], ln[9]] for ln in got],
@@ -146,11 +150,27 @@ class Lots(unittest.TestCase):
         self.g.fire('AUCTION_HOUSE_CLOSED')                      # no other look will come
         self.assertEqual([ln[9] for ln in self.lines('ls')], ['77', '78'])
 
+    def test_a_lot_run_out_is_the_players_own(self):
+        """The event has only an id, as the cancel's, which came for lots the player bought."""
+        self.g.fire('AUCTION_HOUSE_AUCTIONS_EXPIRED', 88)
+        self.assertEqual(self.lines('lx'), [])
+        self.post(9930, 'Wand', AXE, 'PostItem(%s, 3, 1, 4000, 5000)', 7)            # after the first question
+        self.lua.execute('_ah.status[2770] = 2')
+        self.post(2770, 'Ore', None, 'PostCommodity(%s, 3, 1, 90)', 8)
+        self.g.fire('AUCTION_HOUSE_AUCTIONS_EXPIRED', 7)
+        R.load_addon(self.lua)                                   # a /reload: known from the log
+        self.g.fire('ADDON_LOADED', 'PriceHead')
+        self.g.fire('PLAYER_LOGIN')
+        for auction in (8, 88):
+            self.g.fire('AUCTION_HOUSE_AUCTIONS_EXPIRED', auction)
+        self.assertEqual([ln[9] for ln in self.lines('lx')], ['7', '8'])
+
     def test_a_lot_run_out_told_twice_is_one_line_and_a_token_is_none(self):
+        self.lua.execute('PriceHeadDB.log = { "1|ap|222|Mace|1|5|0|24|x|Horde|79" }')
         self.g.fire('AUCTION_HOUSE_AUCTIONS_EXPIRED', 79)
         self.g.fire('AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION', 5, 'Your auction of Mace has expired.', 79)
         self.own([self.SOLD % (0, 1, 3000)])
-        self.assertEqual([ln[1] for ln in self.lines()], ['lx'])
+        self.assertEqual([ln[1] for ln in self.lines('lx', 'ls')], ['lx'])
 
     def test_the_list_is_read_once_for_a_burst_of_updates_and_the_last_one_is_not_lost(self):
         self.own([self.ACTIVE])
@@ -166,15 +186,30 @@ class Lots(unittest.TestCase):
 
     def test_only_the_newest_lots_are_kept_and_the_log_loses_nothing(self):
         self.lua.execute('PriceHeadDB.lots = {}; for i = 1, 21000 do PriceHeadDB.lots[i] = "1|lc|0||0|1|0|0|x|" .. i end; PriceHeadDB.log = { "1|rp|0||1|5|0|0|x" }')
+        self.cancel(77)
         self.g.fire('AUCTION_CANCELED', 77)
         self.assertEqual([int(self.lua.eval('#PriceHeadDB.lots')), int(self.lua.eval('#PriceHeadDB.log'))], [20000, 1])
         self.assertTrue(self.lua.eval('PriceHeadDB.lots[20000]').endswith('|77'))
 
     # ---------------------------------------------------- back
     def test_a_cancelled_lot_by_its_id(self):
-        self.g.fire('AUCTION_CANCELED', 77)
-        self.g.fire('AUCTION_CANCELED', 0)
+        self.cancel(77)
+        for auction in (77, 77, 0):
+            self.g.fire('AUCTION_CANCELED', auction)
         self.assertEqual([ln[1:3] + ln[9:10] for ln in self.lines()], [['lc', '0', '77']])
+
+    def test_buying_anothers_lot_is_no_cancel(self):
+        """The game sends AUCTION_CANCELED for a lot the player buys, too (1 Jan 2027: two purchases, two cancels written)."""
+        self.g.fire('AUCTION_CANCELED', 78)
+        self.cancel(77)
+        self.g.fire('AUCTION_CANCELED', 78)
+        self.assertEqual(self.lines(), [])
+
+    def test_a_cancel_the_game_refused_is_forgotten(self):
+        self.cancel(77)
+        self.lua.execute('_t = _t + 61')
+        self.g.fire('AUCTION_CANCELED', 77)
+        self.assertEqual(self.lines(), [])
 
     def test_the_version_of_a_piece_that_came_back(self):
         mail = '{sender="AH", subject="Auction %s: Wand", money=0, daysLeft=29.5, att={9930, 1}, link=%s}'
@@ -209,6 +244,7 @@ class Lots(unittest.TestCase):
     def test_the_old_lines_are_as_they_were_and_the_book_does_not_see_the_new_ones(self):
         self.post(9930, 'Wand', AXE, 'PostItem(%s, 3, 1, 4000, 5000)')
         self.own([self.SOLD % (7, 1, 3000)])
+        self.cancel(7)
         self.g.fire('AUCTION_CANCELED', 7)
         self.assertEqual({ln.split('|')[1] for ln in R.log(self.lua)}, {'ap'})
         self.assertEqual({ln[1] for ln in self.lines()}, {'ap', 'lp', 'ls', 'lc'})

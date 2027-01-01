@@ -51,6 +51,7 @@ end
 
 local function write(p, qty, deposit, auction)
   ns.Log("ap", p.id, p.name, qty, p.price, deposit, p.hours, p.house, auction or nil)
+  if auction and ns.Lots then ns.Lots.own(auction) end
   if p.kind == "i" and ns.Lots then ns.Lots.posted(p, qty, auction) end      -- its bid and version
 end
 local function deposit(p, from, to)      -- of the lots from + 1 .. to; all the parts together are the whole deposit
